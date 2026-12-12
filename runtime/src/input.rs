@@ -19,6 +19,8 @@ const MOVE_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// iOS 6 tracks up to five fingers on an iPhone.
 const MAX_FINGERS: usize = 5;
+/// Touch identities go from 1 to this and start again.
+const MAX_IDENTITY: u8 = 31;
 
 /// GraphicsServices events SpringBoard sends the frontmost app about the device's motion.
 const ACCELERATE: u32 = 23;
@@ -254,7 +256,14 @@ impl Input {
             }
             None => {
                 let index = (1..).find(|index| self.fingers.iter().all(|held| held.index != *index)).unwrap();
-                self.identity = self.identity % 255 + 1;
+                // A new touch gets another identity than the last one, from a small range like
+                // the phone's own. Zombies 1.4.0 ignores touches whose identity is 64 or more.
+                loop {
+                    self.identity = self.identity % MAX_IDENTITY + 1;
+                    if self.fingers.iter().all(|held| held.identity != self.identity) {
+                        break;
+                    }
+                }
                 self.fingers.push(Finger { host: finger, index, identity: self.identity, position: (x, y) });
                 self.fingers.last_mut().unwrap()
             }
@@ -462,6 +471,21 @@ impl Input {
 mod tests {
     use super::*;
     use crate::macho::word;
+
+    #[test]
+    fn touch_identities_stay_small_and_differ_from_tap_to_tap() {
+        let mut input = Input::default();
+        let mut last = 0;
+        for _ in 0..300 {
+            assert!(input.touch(TouchPhase::Down, 10.0, 10.0, None));
+            assert!(input.touch(TouchPhase::Up, 10.0, 10.0, None));
+            let identity = input.pending.back().unwrap().identity;
+            assert!((1..=MAX_IDENTITY).contains(&identity));
+            assert_ne!(identity, last);
+            last = identity;
+            input.pending.clear();
+        }
+    }
 
     #[test]
     fn a_tap_has_one_touch_identity_and_a_proximity_change() {

@@ -4,6 +4,10 @@ Updated for 0.6.3 (2026-12-12).
 
 ## Next release
 
+### Fixed on main, not released
+
+- [#86](https://github.com/atomsprout/portquarry/issues/86) Zombies 1.4.0 ignored taps from the 64th on, until the 256th: touch identities ran from 1 to 255. They now cycle through 1 to 31. 151 taps in a row on the Mac, none ignored (before: every tap from the 64th). Not tried on a phone.
+
 ### Audio
 
 - [ ] Check FMOD music (offline AudioQueue render) by ear on the phones and with Tekken Bowl, Beach Buggy Blitz and Subway Surfers. On Android it decodes with MediaCodec, which may lag behind and cause glitches.
