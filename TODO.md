@@ -1,12 +1,8 @@
 # TODO
 
-Updated for 0.6.3 (2026-12-12).
+Updated for 0.6.5 (2026-12-12).
 
 ## Next release
-
-### Fixed on main, not released
-
-- [#86](https://github.com/atomsprout/portquarry/issues/86) Zombies 1.4.0 ignored taps from the 64th on, until the 256th: touch identities ran from 1 to 255. They now cycle through 1 to 31. 151 taps in a row on the Mac, none ignored (before: every tap from the 64th). Not tried on a phone.
 
 ### Audio
 
@@ -58,6 +54,14 @@ PortQuarry can't get root on the phone itself: apps on iOS and Android are sandb
 - [ ] Touchgrind 1.4.0: "running" in most surveys, "still picture" in one of four with 0.6.3. Unsteady; look at what it shows.
 - [ ] `game-play`: stop the game's clock between commands, so that games needing quick reactions can be played by a script.
 - [ ] Rerun the whole survey before a release that changes graphics, audio or the kernel layer, and compare with `docs/games.md`.
+
+## Done in 0.6.5
+
+- [#86](https://github.com/atomsprout/portquarry/issues/86) Zombies 1.4.0 ignored taps from the 64th to the 255th: touch identities now cycle through 1 to 31 (151 taps on the Mac, none ignored).
+- #82: host OpenAL PCM playback restarts after an underrun (music missing when a game was opened from the Home screen).
+- #84: an IPA's `Container/` backup is restored into a new app container.
+- Seven issues filed from the Telegram group (#86 to #92).
+- [ ] Confirm #86 and #89 on a phone.
 
 ## Done in 0.6.3
 

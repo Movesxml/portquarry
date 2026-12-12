@@ -1,5 +1,15 @@
 # Compatibility
 
+## PortQuarry 0.6.5
+
+Fixes from a week of reports in the Telegram group. There is no 0.6.4.
+
+- **Taps ignored (Zombies 1.4.0, #86):** the game's buttons went dead from the 64th tap until the 256th. PortQuarry numbered touches from 1 to 255 and the game ignores a touch numbered 64 or more. The numbers now stay between 1 and 31. On the Mac, 151 taps in a row all worked.
+- **No music from the Home screen (#82, #89):** a pause such as the Home screen's launch animation could empty the host's sound queue and leave playback stopped for good. It starts again now. Seen with IronWars 1.5; Where's My Water? 1.0.2 is not confirmed yet.
+- **Packages with a backup (#84):** some offline IPAs carry `Container/Documents` and `Container/Library` next to `Payload`. They are restored into the app's container when it is first installed (saves, offline resources). An app that is already installed keeps its data; remove and add it again to restore.
+
+Both pull requests are by @dreampiggy. Checked: `make test`, `make game-sound-smoke`, four games reopened on the Mac, and the release APK on a Pixel 6. Not tried on an iPhone by us; the contributor tested both changes on an iPhone 16 Pro.
+
 ## PortQuarry 0.6.3
 
 One fix, found by playing. Ten games were played through their second level on a Mac with a script (see [game-survey.md](game-survey.md)): Angry Birds 3.2.0, Bejeweled 2, Cut the Rope 2.2.2, Flow Free 1.9, Peggle 1.6, Plants vs Zombies 1.9, Trainyard 1.16, Unblock Me 1.5.0 and Where's My Water? Free 1.0.2 did; World of Goo 1.5 quit after its first level in about one run of seven.
