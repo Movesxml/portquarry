@@ -115,7 +115,7 @@
 | Robot Unicorn Attack | 4.1 | not run | none | Robot Unicorn Attack 4.1: this package is for iPad only. |
 | Where's My Perry | 1.0.2 | running | yes |  |
 | Where's My Water? Free | 1.0.2 | running | yes |  |
-| World of Goo | 1.5 | running | yes |  |
+| World of Goo | 1.5 | running | yes | Played through level 2. Quit after a level in one run of seven until 0.6.3. |
 | Zenonia | 1.3 | running | yes |  |
 | 僵尸特攻队离线版 | 1.4.0 | running | yes |  |
 | 找你妹 | 2.2 | running | yes |  |

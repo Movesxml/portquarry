@@ -54,6 +54,23 @@ For each app the survey starts a new iOS 6 with only that app installed, opens i
 
 Each app's folder also has `early.png` (20 s in), `guest.log` (what iOS 6 and the app printed) and `survey.log` (the runtime's own messages).
 
+## Playing a game
+
+The survey never plays. `game-play` runs one game and takes a command at a time, so a person or a script can play it and look at the picture after each step:
+
+```sh
+cargo build --locked --manifest-path mobile/Cargo.toml --release --example game-play
+mobile/target/release/examples/game-play /path/to/extracted/firmware build/play/peggle Peggle-1.6.ipa &
+tools/game-play.sh build/play/peggle wait 20000
+tools/game-play.sh build/play/peggle tap 160 300
+tools/game-play.sh build/play/peggle swipe 100 300 220 300 400
+tools/game-play.sh build/play/peggle quit
+```
+
+The commands are `tap X Y`, `hold X Y MS`, `swipe X1 Y1 X2 Y2 MS`, `wait MS`, `turn none|cw|ccw` and `quit`, in points of the 320 by 480 screen. After each one `screen.png` in the session folder is the current picture, and `shots/` keeps them all. The game only runs during a command, but its clock is the Mac's, so the time between commands passes for it in one jump: puzzle and turn-based games play well this way, games that need quick reactions do not.
+
+On 2026-12-12 ten games were played this way with 0.6.2, each through its second level: Angry Birds 3.2.0, Bejeweled 2, Cut the Rope 2.2.2, Flow Free 1.9, Peggle 1.6, Plants vs Zombies 1.9, Trainyard 1.16, Unblock Me 1.5.0, Where's My Water? Free 1.0.2 and World of Goo 1.5. Nine did. World of Goo quit after its first level in about one run of seven; that is fixed in 0.6.3 (48 replays of the same taps without a quit).
+
 ## First run
 
 On 2026-12-11 the 17 packages we have were surveyed with PortQuarry 0.6.0 on a Mac: 11 running, 5 still picture, none blank, none quit, 1 test failure.

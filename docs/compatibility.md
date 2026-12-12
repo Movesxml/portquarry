@@ -1,5 +1,14 @@
 # Compatibility
 
+## PortQuarry 0.6.3
+
+One fix, found by playing. Ten games were played through their second level on a Mac with a script (see [game-survey.md](game-survey.md)): Angry Birds 3.2.0, Bejeweled 2, Cut the Rope 2.2.2, Flow Free 1.9, Peggle 1.6, Plants vs Zombies 1.9, Trainyard 1.16, Unblock Me 1.5.0 and Where's My Water? Free 1.0.2 did; World of Goo 1.5 quit after its first level in about one run of seven.
+
+- **World of Goo:** the game releases a sound's player when the sound should be over. AVFoundation's audio thread was at that moment passing "finished" to the main thread and had not retained the player yet, so the main thread later called a freed object. The player is now retained before the event is passed on. The same taps were replayed 48 times without a quit.
+- **Diagnostics:** `PQ_TRACE_AUDIO_QUEUE=1` prints the AudioQueue calls and callbacks.
+
+The 100-game survey was run again on the final code: 61 running, 33 still picture, 2 blank, 1 quit, as in 0.6.2 but for two games counted as still instead of running. Bloons TD 5 ran in three reruns; Touchgrind ran in two of three and showed a still picture in one, so its result is unsteady (it does not use the code that changed). `make test` and `make game-sound-smoke` passed. Games that need quick reactions cannot be played by the script yet, because the game's clock does not stop between commands.
+
 ## PortQuarry 0.6.2 games
 
 We went through the games that quit or stayed blank in 0.6.1. The full table is in [games.md](games.md).

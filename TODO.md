@@ -1,6 +1,6 @@
 # TODO
 
-Updated for 0.6.2 (2026-12-12).
+Updated for 0.6.3 (2026-12-12).
 
 ## Next release
 
@@ -51,7 +51,16 @@ PortQuarry can't get root on the phone itself: apps on iOS and Android are sandb
 - [ ] Jetpack Joyride 1.3.5 never leaves its loading screen; lookups of `com.apple.itunesstored.xpc` fail. 1.4.3 runs.
 - [ ] Temple Run 1.5 and 1.6: start screen shows the gate with no title or menu; a tap starts a normal run. Not compared on a phone yet.
 - [ ] Recheck on phones with touch: the games fixed in 0.6.2 and a sample of ten that already ran. The survey never plays a game.
+- [ ] Touchgrind 1.4.0: "running" in most surveys, "still picture" in one of four with 0.6.3. Unsteady; look at what it shows.
+- [ ] `game-play`: stop the game's clock between commands, so that games needing quick reactions can be played by a script.
 - [ ] Rerun the whole survey before a release that changes graphics, audio or the kernel layer, and compare with `docs/games.md`.
+
+## Done in 0.6.3
+
+- World of Goo 1.5 no longer quits after a level: an AVAudioPlayer is retained before its "finished" event goes to the main thread (48 replays without a quit).
+- `game-play` example and `tools/game-play.sh`: play one game a command at a time (`docs/game-survey.md`). Ten games played through level 2.
+- `PQ_TRACE_AUDIO_QUEUE=1` prints AudioQueue calls and callbacks.
+- Checked before release: `make test`, `make game-sound-smoke`, the 100-game survey (no game worse in reruns).
 
 ## Done in 0.6.2
 
