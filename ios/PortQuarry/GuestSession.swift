@@ -133,7 +133,7 @@ final class GuestSession: ObservableObject {
         return firmwareGeneration(identifier)
     }
     private var legacyDataDirectory: URL { support.appendingPathComponent("Devices/ios6", isDirectory: true) }
-    private var rustDataDirectory: URL { support.appendingPathComponent("RustDevice-ios6", isDirectory: true) }
+    var rustDataDirectory: URL { support.appendingPathComponent("RustDevice-ios6", isDirectory: true) }
     private(set) var runsHome = false
 
     @MainActor func putAway() {
@@ -620,7 +620,7 @@ final class GuestSession: ObservableObject {
 
     /// The original lock screen and Home screen; apps open from their icons.
     func runHome(network: Bool, sound: Bool) {
-        guard let firmware else { return }
+        guard !isChangingAppData, let firmware else { return }
         image = nil
         runsHome = true
         homeNetwork = network
@@ -632,14 +632,14 @@ final class GuestSession: ObservableObject {
     private var homeNetwork = false
 
     func runSettings(network: Bool) {
-        guard let firmware else { return }
+        guard !isChangingAppData, let firmware else { return }
         image = nil
         runsHome = false
         runRustGuest(firmware, source: .executable("/Applications/Preferences.app/Preferences", network: network), title: "Settings")
     }
 
     func runSystemApp(_ identifier: String, title: String, network: Bool, url: String? = nil) {
-        guard let firmware else { return }
+        guard !isChangingAppData, let firmware else { return }
         image = nil
         runsHome = false
         runRustGuest(firmware, source: .systemApp(identifier, network: network, url: url), title: title)
@@ -658,7 +658,7 @@ final class GuestSession: ObservableObject {
     }
 
     func runApplication(_ url: URL, network: Bool, sound: Bool) {
-        guard let firmware else { return }
+        guard !isChangingAppData, let firmware else { return }
         image = nil
         runsHome = false
         let isBuzzBee = url.lastPathComponent == "BuzzBee.ipa" && isIncluded(url)
@@ -917,6 +917,42 @@ final class GuestSession: ObservableObject {
         }
     }
 
+    @Published private(set) var isChangingAppData = false
+
+    func readAppData(_ read: @escaping () -> Void) {
+        if rustGuest?.readAppData(read) != true {
+            DispatchQueue.global(qos: .userInitiated).async { read() }
+        }
+    }
+
+    func changeAppData(_ action: AppDataAction, identifier: String, network: Bool, sound: Bool,
+                       finished: @escaping (Result<String, AppDataError>) -> Void) {
+        guard !isChangingAppData, !hasPendingStart else {
+            finished(.failure(AppDataError("iOS 6 is busy")))
+            return
+        }
+        let restart = action != .export && rustGuest != nil
+        let volume = rustDataDirectory.path
+        let storage = documents.path
+        isChangingAppData = true
+        let work = {
+            var output = [CChar](repeating: 0, count: Int(PATH_MAX))
+            let success = pq_app_data_change(action.rawValue, volume, storage, identifier, &output, output.count)
+            let message = String(cString: output)
+            DispatchQueue.main.async {
+                self.isChangingAppData = false
+                if restart { self.runHome(network: network, sound: sound) }
+                finished(success ? .success(message) : .failure(AppDataError(message)))
+            }
+        }
+        if action == .export {
+            readAppData(work)
+        } else {
+            // Wait for RustGuest to close both Home and any suspended application.
+            afterGuestStops { DispatchQueue.global(qos: .userInitiated).async { work() } }
+        }
+    }
+
     func stop() {
         rustGuest?.stop()
     }
@@ -926,7 +962,12 @@ final class GuestSession: ObservableObject {
 
     /// Starts something else: a running guest is stopped first, and `start` runs once it has.
     func switchTo(_ start: @escaping () -> Void) {
-        if case .running = phase {
+        guard !isChangingAppData else { return }
+        afterGuestStops(start)
+    }
+
+    private func afterGuestStops(_ start: @escaping () -> Void) {
+        if rustGuest != nil {
             pendingStart = start
             stop()
         } else {

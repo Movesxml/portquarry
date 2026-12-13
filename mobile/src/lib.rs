@@ -1,3 +1,5 @@
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+mod app_data;
 #[cfg(target_os = "ios")]
 mod apple;
 mod archive;

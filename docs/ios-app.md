@@ -78,6 +78,18 @@ make ios-simulator IOS_SIMULATOR=<UDID> \
   IOS_ENVIRONMENT='PQ_FIRMWARE_ROOT=/path/to/10A403/mount PQ_APP=/path/to/FlappyBird.ipa PQ_AUTORUN=app'
 ```
 
+## App details and data
+
+Open the gear menu, then tap an app under **Your apps** to see its name, bundle identifier,
+version, minimum iOS version and the size of its private Documents and Library. From this
+page you can open the app or remove an imported copy. Swiping the row still removes it too.
+
+**Export Data** replaces the backup in **Files → On My iPhone or iPad → PortQuarry → App Data**,
+in a folder named after the bundle identifier. **Import Data** replaces each of Documents and
+Library that is present in that folder. **Clear Data** empties both and keeps the app installed.
+Import and Clear ask for confirmation and restart Home if iOS 6 was running. Apps without a
+private container show **No data yet**. This includes older apps that still use the shared home.
+
 ## Device tests
 
 ```sh

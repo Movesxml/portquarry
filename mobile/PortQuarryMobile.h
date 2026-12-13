@@ -82,6 +82,12 @@ bool pq_guest_return_home(void);
 bool pq_guest_take_application_removal(char *path, size_t capacity);
 bool pq_guest_install_application(const char *application, const char *scratch, const char *documents, char *error, size_t capacity);
 bool pq_guest_uninstall_application(const char *application);
+typedef void (*pq_app_details_handler)(void *context, const uint8_t *bytes, size_t length);
+bool pq_app_details(const char *application, const char *volume, const char *storage,
+                    pq_app_details_handler callback, void *context, char *error, size_t capacity);
+bool pq_app_data_change(uint32_t action, const char *volume, const char *storage,
+                        const char *identifier, char *output, size_t capacity);
+
 void pq_guest_close(void);
 
 #endif

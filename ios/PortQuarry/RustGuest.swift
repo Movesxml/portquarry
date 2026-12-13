@@ -32,6 +32,8 @@ final class RustGuest {
     }
 
     private let lock = NSCondition()
+    private var dataReads: [() -> Void] = []
+    private var acceptsDataReads = true
     private var pendingChanges: [PendingChange] = []
     private var stopping = false
     private var returningHome = false
@@ -57,6 +59,13 @@ final class RustGuest {
         let thread = Thread { [self] in
             let error = run(firmware: firmware, data: data, legacyData: legacyData, source: source,
                             removalRequested: removalRequested)
+            lock.lock()
+            acceptsDataReads = false
+            let reads = dataReads
+            dataReads.removeAll()
+            lock.unlock()
+            // The guest has closed, so any remaining reads can still finish here.
+            for read in reads { read() }
             DispatchQueue.main.async { finished(error) }
         }
         thread.name = "PortQuarry Rust guest"
@@ -111,6 +120,15 @@ final class RustGuest {
         lock.lock()
         pendingChanges.append(PendingChange(change: change, failed: failed))
         lock.unlock()
+    }
+
+    func readAppData(_ read: @escaping () -> Void) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard acceptsDataReads else { return false }
+        dataReads.append(read)
+        lock.signal()
+        return true
     }
 
     func setActive(_ active: Bool, onPause: (@MainActor () -> Void)? = nil) {
@@ -234,10 +252,13 @@ final class RustGuest {
                 returningHome = false
                 pendingShortcut = nil
             }
+            let reads = stop ? [] : dataReads
+            if !stop { dataReads.removeAll() }
             lock.unlock()
             if save { pq_guest_set_foreground(false) }
             if let pauseCompletion { DispatchQueue.main.async { pauseCompletion() } }
             if stop { return nil }
+            for read in reads { read() }
             if releaseMemory { pq_guest_release_suspended() }
             if let network { pq_guest_set_network(network) }
             let blocked = pq_guest_blocked_network_attempts()
@@ -312,7 +333,7 @@ final class RustGuest {
             if !active {
                 frameDeadline = 0
                 lock.lock()
-                while !self.active && !stopping && !releasingMemory && self.pauseCompletion == nil { lock.wait() }
+                while !self.active && !stopping && !releasingMemory && self.pauseCompletion == nil && dataReads.isEmpty { lock.wait() }
                 lock.unlock()
                 continue
             }

@@ -243,22 +243,7 @@ impl ApplicationHomes {
             self.create_directory(&container.join(directory))?;
         }
         let preferences = container.join("Library/Preferences");
-        for name in LINKED_PREFERENCES {
-            let link = self.inside(&preferences.join(name))?;
-            // Backups may store the original device's links as ordinary files.
-            if fresh {
-                match fs::remove_file(&link) {
-                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                    _ => (),
-                }
-            }
-            // From Library/Preferences in the container up to /var/mobile.
-            match symlink(Path::new("../../../../Library/Preferences").join(name), &link) {
-                Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
-                _ => (),
-            }
-        }
-        Ok(())
+        link_device_preferences(|name| self.inside(&preferences.join(name)), fresh)
     }
 
     /// The host path of `relative` on the volume. Its folder must be on the volume, even through
@@ -344,6 +329,61 @@ impl ApplicationHomes {
             .map_err(|error| error.error)?;
         Ok(())
     }
+}
+
+/// Finds an existing private home without going through guest-created links.
+pub fn application_data_home(volume: &Path, identifier: &str) -> io::Result<Option<PathBuf>> {
+    let name = application_data_name(identifier)?;
+    let volume = match volume.canonicalize() {
+        Ok(volume) => volume,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut home = volume.clone();
+    for component in ["mobile", "Applications", name] {
+        home.push(component);
+        match home.symlink_metadata() {
+            Ok(entry) if entry.is_dir() => (),
+            Ok(_) => return Err(io::Error::other("Invalid application home directory")),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        }
+    }
+    if ApplicationHomes::open(&volume)?.shared.contains(identifier) {
+        return Ok(None);
+    }
+    Ok(Some(home))
+}
+
+pub fn application_data_name(identifier: &str) -> io::Result<&str> {
+    container_name(identifier).ok_or_else(|| io::Error::other("Invalid bundle identifier"))
+}
+
+/// Restores the device links and standard directories in a replacement Library.
+pub fn prepare_application_data_library(library: &Path) -> io::Result<()> {
+    let preferences = library.join("Preferences");
+    fs::create_dir_all(&preferences)?;
+    fs::create_dir_all(library.join("Caches"))?;
+    link_device_preferences(|name| Ok(preferences.join(name)), true)
+}
+
+fn link_device_preferences(link_path: impl Fn(&str) -> io::Result<PathBuf>, fresh: bool) -> io::Result<()> {
+    for name in LINKED_PREFERENCES {
+        let link = link_path(name)?;
+        // Backups may store the original device's links as ordinary files.
+        if fresh {
+            match fs::remove_file(&link) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => (),
+            }
+        }
+        // From Library/Preferences in the container up to /var/mobile.
+        match symlink(Path::new("../../../../Library/Preferences").join(name), &link) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            _ => (),
+        }
+    }
+    Ok(())
 }
 
 fn parse(bytes: &[u8]) -> Option<(BTreeSet<String>, BTreeMap<String, PathBuf>)> {

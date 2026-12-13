@@ -4,6 +4,8 @@ Updated for 0.6.5 (2026-12-12).
 
 ## Next release
 
+- [x] [#90](https://github.com/atomsprout/portquarry/issues/90): iOS and Android settings show package details and private data size for imported apps, with Open, Export Data, Import Data, Clear Data and Remove.
+
 ### Audio
 
 - [ ] Check FMOD music (offline AudioQueue render) by ear on the phones and with Tekken Bowl, Beach Buggy Blitz and Subway Surfers. On Android it decodes with MediaCodec, which may lag behind and cause glitches.
