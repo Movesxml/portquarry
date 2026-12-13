@@ -1,10 +1,10 @@
 # TODO
 
-Updated for 0.6.6 (2026-12-13).
+Updated for 0.6.7 (2026-12-13).
 
 ## Open issues (2026-12-13)
 
-No pull request is open. Nine issues are.
+No pull request is open. Eight issues are.
 
 To work on:
 
@@ -24,9 +24,11 @@ Waiting on reporters:
 - [x] [#90](https://github.com/atomsprout/portquarry/issues/90): iOS and Android settings show package details and private data size for imported apps, with Open, Export Data, Import Data, Clear Data and Remove.
 - Not driven on a real phone yet: the new page was checked in the iOS Simulator and on an Android emulator.
 
-## Next release
+## Done in 0.6.7
 
-- [x] [#87](https://github.com/atomsprout/portquarry/issues/87): Angry Birds Rio 2.4.0 loads HD textures with the Retina startup scale and an ARMv7 compatibility patch.
+- [x] [#87](https://github.com/atomsprout/portquarry/issues/87): Angry Birds Rio 2.4.0 loads HD textures with the Retina startup scale and an ARMv7 compatibility patch (`runtime/src/game_patches.rs`). Other Rovio 32-bit builds may hard-code "iPod4" the same way; check before adding a patch.
+
+## Next release
 
 ### Audio
 
