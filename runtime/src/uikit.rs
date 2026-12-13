@@ -6,6 +6,7 @@ use std::io;
 
 pub(crate) const MAKE_KEY_AND_VISIBLE: u32 = 0x34e2a194;
 pub(crate) const APPLICATION_MAIN: u32 = 0x34de0ea0;
+pub(crate) const MAIN_SCREEN_SCALE_FALLBACK: u32 = 0x34de3076;
 pub(crate) const INSTALL_RETURN: u32 = 0x2e;
 pub(crate) const MAIN_RUN_LOOP: u32 = 0x1c; // r0 just after CFRunLoopGetMain
 pub(crate) const OBSERVER_ENTRY: u32 = 0x48;
@@ -27,6 +28,36 @@ pub(crate) const PREFERENCES_WRITES: [u32; 3] = [
     0x321dd69c, // CFPreferencesSetValue (the shared cache entry)
     0x32246b40, // CFPreferencesSetMultiple
 ];
+
+/// UIKit can initialize the main UIScreen during dyld startup, before our local
+/// render server has registered a CADisplay. Its no-display path stores 1.0.
+/// Route that path through UIKit's normal GSMainScreenScaleFactor call, which
+/// reads the virtual iPhone 4's 2.0 Retina scale from GSCapabilities.
+pub(crate) fn use_main_screen_scale(cpu: &mut Cpu) {
+    const READ_MAIN_SCREEN_SCALE: u32 = 0x34de3062;
+    const DISPLAY_IVAR: u32 = 4; // UIScreen._display in the 10A403 cache.
+    const SCALE_PATHS: [u8; 38] = [
+        0x16, 0xf0, 0x38, 0xe1, 0x4c, 0xf2, 0xb6, 0x01, 0xc0, 0xf2, 0x10, 0x51, 0x79,
+        0x44, 0x09, 0x68, 0x60, 0x50, 0x08, 0xe0, 0x4c, 0xf2, 0xa2, 0x00, 0x4f, 0xf0,
+        0x7e, 0x51, 0xc0, 0xf2, 0x10, 0x50, 0x78, 0x44, 0x00, 0x68, 0x21, 0x50,
+    ];
+    let mut paths = [0; SCALE_PATHS.len()];
+    let mut display = [0; 4];
+    if cpu.mem.read_raw(READ_MAIN_SCREEN_SCALE, &mut paths)
+        && paths == SCALE_PATHS
+        && cpu.mem.read_raw(cpu.st.r[4].wrapping_add(DISPLAY_IVAR), &mut display)
+        && display == [0; 4]
+    {
+        // A nil CADisplay denotes the main screen in this UIKit fallback.
+        pqcpu::state_reg_write(
+            &mut cpu.st,
+            pqcpu::REG_PC_INTERWORK,
+            u64::from(READ_MAIN_SCREEN_SCALE | 1),
+        );
+    } else {
+        cpu.skip_break = true;
+    }
+}
 
 pub(crate) fn call_save_preferences(cpu: &mut Cpu, return_address: u32) -> io::Result<()> {
     const CF_PREFERENCES_APP_SYNCHRONIZE: u32 = 0x321d1f0d;

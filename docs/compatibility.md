@@ -1,5 +1,9 @@
 # Compatibility
 
+## Next release
+
+- **Angry Birds Rio 2.4.0 (#87)** loads HD textures on the virtual iPhone 4 through an ARMv7 compatibility patch.
+
 ## PortQuarry 0.6.6
 
 - **A page per app (#90):** tap an app under "Your apps" in the gear menu to see its name, bundle identifier, version, minimum iOS and the size of its data, and to open or remove it. **Export Data** copies its Documents and Library to a folder you can reach from outside (iOS: Files > On My iPhone > PortQuarry > App Data; Android: `Android/data/dev.portquarry.android/files/App Data`), **Import Data** puts that folder back, **Clear Data** empties both. Import and Clear restart the Home screen. Tapping an app in the list no longer opens it at once; "Open" is on its page.

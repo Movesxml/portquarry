@@ -455,9 +455,12 @@ impl Process {
             .as_ref()
             .filter(|firmware| firmware.commpage == 0xffff1000 && firmware.file_mappings().is_some())
             .and_then(|_| photos::client(args[0], image.bytes()));
-        let vm = Vm::default();
-        #[cfg(any(target_vendor = "apple", target_os = "android"))]
-        let mut vm = vm;
+        let mut vm = Vm::default();
+        if let Some(identifier) = firmware.as_ref().and_then(|firmware| {
+            firmware.main_executable_identifier(Path::new(OsStr::from_bytes(args[0])))
+        }) {
+            crate::game_patches::apply(identifier, &mut cpu.mem, &mut vm);
+        }
         #[cfg(any(target_vendor = "apple", target_os = "android"))]
         let mut fmod_output = None;
         if let Some(firmware) = &firmware {
@@ -1729,6 +1732,8 @@ impl Process {
                 .install_workspace()
                 .ok_or_else(|| io::Error::other("cannot allocate a workspace service port"))?;
         }
+        self.cpu.breaks.insert(crate::uikit::MAIN_SCREEN_SCALE_FALLBACK);
+        self.cpu.mark(crate::uikit::MAIN_SCREEN_SCALE_FALLBACK);
         let start = self.cpu.executed;
         if !matches!(
             self.run_until(limit, stdout, stderr, trace, Boundary::Address(entry))?,
@@ -2032,6 +2037,10 @@ impl Process {
             }
             if stop == Stop::Break {
                 let address = self.cpu.st.r[15];
+                if address == crate::uikit::MAIN_SCREEN_SCALE_FALLBACK {
+                    crate::uikit::use_main_screen_scale(&mut self.cpu);
+                    continue;
+                }
                 if address == crate::movie::LEGACY_PLAYER_TEARDOWN {
                     if crate::movie::legacy_player_torn_down(&mut self.cpu.mem, self.cpu.st.r[1]) {
                         state_reg_write(
