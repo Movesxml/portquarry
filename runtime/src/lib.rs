@@ -20,6 +20,7 @@ mod android_audio;
 mod android_pcm_tests;
 #[cfg(any(target_vendor = "apple", target_os = "android"))]
 mod fmod_output;
+mod game_patches;
 mod gles;
 mod hash;
 mod guest_call;

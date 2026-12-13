@@ -2548,6 +2548,8 @@ fn write_statfs64(
     Ok(0)
 }
 
+pub(crate) const IPHONE_MODEL: &[u8] = b"iPhone3,1\0";
+
 pub(crate) fn sysctl(
     memory: &mut Memory,
     firmware: Option<&Firmware>,
@@ -2577,7 +2579,7 @@ pub(crate) fn sysctl(
         (1, 29, b"kern.maxfilesperproc", &fd_limit),
         (1, 35, b"kern.usrstack", &stack_top),
         (1, 65, b"kern.osversion", build),
-        (6, 1, b"hw.machine", b"iPhone3,1\0"),
+        (6, 1, b"hw.machine", IPHONE_MODEL),
         (6, 2, b"hw.model", b"N90AP\0"),
         (6, 3, b"hw.ncpu", &one),
         (6, 7, b"hw.pagesize", &page),

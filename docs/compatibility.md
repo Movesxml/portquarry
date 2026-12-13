@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.6.7
+
+- **Sharper Angry Birds Rio (#87):** Angry Birds Rio 2.4.0 used its 480×320 textures and stretched them over the Retina screen. Two causes: UIKit could set up the main screen before PortQuarry's display existed and then kept a scale of 1.0 (now 2.0 from the start, as on an iPhone 4, for every app), and the game's 32-bit program reports its device as "iPod4" to its own scripts, which picks the SD textures on any 32-bit device. A compatibility patch makes that one function report the virtual device instead. It applies only when the bundle identifier, the whole function and the string match this build exactly; other versions run unchanged. Thanks to Moves. for the report and the IPA.
+
+Checked: `make test`; `make game-sound-smoke` (4 PASS); Angry Birds Rio 2.4.0 on the Mac read only the 960×640 and HD in-game textures and a level was played to the end; on an iPhone 11 (iOS 26, interpreter) it reached the first level with HD textures; a 99-game survey on the Mac against 0.6.3's.
+
 ## PortQuarry 0.6.6
 
 - **A page per app (#90):** tap an app under "Your apps" in the gear menu to see its name, bundle identifier, version, minimum iOS and the size of its data, and to open or remove it. **Export Data** copies its Documents and Library to a folder you can reach from outside (iOS: Files > On My iPhone > PortQuarry > App Data; Android: `Android/data/dev.portquarry.android/files/App Data`), **Import Data** puts that folder back, **Clear Data** empties both. Import and Clear restart the Home screen. Tapping an app in the list no longer opens it at once; "Open" is on its page.

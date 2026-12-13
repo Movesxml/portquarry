@@ -52,6 +52,7 @@ struct MountedData {
 
 #[derive(Clone)]
 struct MountedBundle {
+    executable: PathBuf,
     guest_root: PathBuf,
     host_root: PathBuf,
     identifier: String,
@@ -392,6 +393,7 @@ impl Firmware {
             }
         }
         self.bundles.push(MountedBundle {
+            executable: program.clone(),
             guest_root,
             host_root,
             identifier: identifier.to_owned(),
@@ -405,6 +407,13 @@ impl Firmware {
         self.bundles
             .iter()
             .find(|bundle| executable.starts_with(&bundle.guest_root))
+            .map(|bundle| bundle.identifier.as_str())
+    }
+
+    pub(crate) fn main_executable_identifier(&self, executable: &Path) -> Option<&str> {
+        self.bundles
+            .iter()
+            .find(|bundle| bundle.executable == executable)
             .map(|bundle| bundle.identifier.as_str())
     }
 
