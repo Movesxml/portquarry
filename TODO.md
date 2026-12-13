@@ -1,10 +1,29 @@
 # TODO
 
-Updated for 0.6.6 (2026-12-12).
+Updated for 0.6.6 (2026-12-13).
 
-## Next release
+## Open issues (2026-12-13)
+
+No pull request is open. Nine issues are.
+
+To work on:
+
+- [ ] [#92](https://github.com/atomsprout/portquarry/issues/92) and [#81](https://github.com/atomsprout/portquarry/issues/81): no network for the guest when PortQuarry runs inside LiveContainer. The reporter of #81 said on 2026-12-13 that #92 is the same problem: without the local network permission the guest cannot reach the internet. Likely one issue; answer #92 and link the two.
+- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Sonic 1 still runs slow at a normal frame rate. The Flappy Bird half was fixed in 0.5.36.
+- [ ] [#91](https://github.com/atomsprout/portquarry/issues/91): virtual jailbreak (root mode, file browser, tweaks, .deb). Not started; see "Planned: virtual jailbreak".
+
+Waiting on reporters:
+
+- [ ] [#87](https://github.com/atomsprout/portquarry/issues/87): Angry Birds looks very blurry. Asked in the group for the title, version and a screenshot.
+- [ ] [#89](https://github.com/atomsprout/portquarry/issues/89): no music from the Home screen with Where's My Water? 1.0.2 (paid). Free 1.0.2 plays on an iPhone 11 with 0.6.5.
+- [ ] [#67](https://github.com/atomsprout/portquarry/issues/67): no sound in Sonic 1 and Minecraft PE. Asked for a retest with 0.6.5.
+- [ ] [#36](https://github.com/atomsprout/portquarry/issues/36): multi-touch and entity lighting in Minecraft PE. Waiting for a retest.
+- [ ] [#2](https://github.com/atomsprout/portquarry/issues/2): slow on the iPhone 16 Pro Max. Waiting for a retest.
+
+## Done in 0.6.6
 
 - [x] [#90](https://github.com/atomsprout/portquarry/issues/90): iOS and Android settings show package details and private data size for imported apps, with Open, Export Data, Import Data, Clear Data and Remove.
+- Not driven on a real phone yet: the new page was checked in the iOS Simulator and on an Android emulator.
 
 ### Audio
 
