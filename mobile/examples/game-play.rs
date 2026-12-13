@@ -18,7 +18,8 @@
 //! GAME_LANGUAGE=zh-Hans opens the app with that language first in the guest's list.
 //! GAME_HOME=1 stays on the first Home screen page instead, to open the built-in apps.
 //!
-//! The guest's clock is the host's, so an app sees the time between commands pass at once.
+//! The guest's clock advances with the host's, so an app sees the time between commands pass
+//! at once, even after the guest changes its date or time.
 
 mod common;
 

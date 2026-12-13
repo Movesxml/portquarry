@@ -3,7 +3,7 @@ use crate::mach::{
     Mach, KERN_INVALID_ARGUMENT, KERN_INVALID_VALUE, KERN_NOT_WAITING, KERN_OPERATION_TIMED_OUT,
 };
 use crate::threads::{Action, Scheduler, SemaphoreWait};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 pub(crate) fn mach_call(
     mach: &mut Mach,
@@ -58,7 +58,7 @@ pub(crate) fn bsd_call(
         Some(if relative != 0 {
             timeout
         } else {
-            timeout.saturating_sub(wall_time())
+            timeout.saturating_sub(mach.wall_clock.now())
         })
     };
     if signal_port != 0 {
@@ -107,10 +107,4 @@ fn wait(mach: &mut Mach, port: u32, duration: Option<Duration>, bsd: bool) -> Re
         })),
         None => Err(EINVAL),
     }
-}
-
-pub(crate) fn wall_time() -> Duration {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
 }

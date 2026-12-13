@@ -1,6 +1,6 @@
 # TODO
 
-Updated for 0.6.7 (2026-12-13).
+Updated for 0.6.8 (2026-12-13).
 
 ## Open issues (2026-12-13)
 
@@ -27,6 +27,11 @@ Waiting on reporters:
 ## Done in 0.6.7
 
 - [x] [#87](https://github.com/atomsprout/portquarry/issues/87): Angry Birds Rio 2.4.0 loads HD textures with the Retina startup scale and an ARMv7 compatibility patch (`runtime/src/game_patches.rs`). Other Rovio 32-bit builds may hard-code "iPod4" the same way; check before adding a patch.
+
+## Done in 0.6.8
+
+- [x] Settings > General > About froze, and setting the date or time by hand crashed Settings (Moves., Telegram, 2026-12-13). Guest clock offset in `runtime/src/wall_clock.rs`, timed's XPC service in `runtime/src/mach/timed.rs`.
+- Still open from the same reports: Minecraft PE 0.14.1 shows a green screen (sound plays), and a modified Fruit Ninja Classic 2.3.0 build quits while loading. Both need their IPAs.
 
 ## Next release
 

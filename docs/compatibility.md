@@ -1,5 +1,12 @@
 # Compatibility
 
+## PortQuarry 0.6.8
+
+- **Settings > General > About opens:** it waited forever for configd's `Plugin:InterfaceNamer` key, which iOS publishes once its network interfaces are named. The store now has it from the start.
+- **Setting the date and time by hand:** changing them in Settings > General > Date & Time crashed Settings, as `settimeofday` was missing. iOS 6 now keeps its own clock: an offset from the real time, saved with its data and followed by the status bar, apps and timers, so a game that needs another date can have it. The phone's or computer's own clock is never changed. Turning Set Automatically back on returns to the real time. Thanks to Moves. for both reports.
+
+Checked: `make test`; `make settings-smoke` (About opens; changing the year and hour moves the guest clock and the status bar; Set Automatically clears it); `make network-status-smoke` and `make region-smoke`; on an iPhone 11 (iOS 26) About opened and the year could be changed without a crash.
+
 ## PortQuarry 0.6.7
 
 - **Sharper Angry Birds Rio (#87):** Angry Birds Rio 2.4.0 used its 480×320 textures and stretched them over the Retina screen. Two causes: UIKit could set up the main screen before PortQuarry's display existed and then kept a scale of 1.0 (now 2.0 from the start, as on an iPhone 4, for every app), and the game's 32-bit program reports its device as "iPod4" to its own scripts, which picks the SD textures on any 32-bit device. A compatibility patch makes that one function report the virtual device instead. It applies only when the bundle identifier, the whole function and the string match this build exactly; other versions run unchanged. Thanks to Moves. for the report and the IPA.

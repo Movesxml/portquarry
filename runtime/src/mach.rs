@@ -4,7 +4,8 @@ use crate::vm::{Vm, MEMORY_SIZE};
 use pqcpu::cpu::State;
 use pqcpu::mem::Memory;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 mod configd;
 mod sc_helper;
@@ -28,6 +29,7 @@ pub(crate) mod bridge;
 mod springboard_services;
 mod status_bar;
 mod tcc;
+mod timed;
 mod trust;
 mod web_bookmarks;
 mod wifi;
@@ -167,6 +169,8 @@ pub(crate) struct Mach {
     springboard_services: Option<springboard_services::SpringBoardServices>,
     status_bar: Option<status_bar::StatusBar>,
     clock: status_bar::Clock,
+    pub(crate) wall_clock: Rc<crate::wall_clock::WallClock>,
+    clock_generation: u64,
     battery: crate::battery::HostBattery,
     wifi: wifi::Wifi,
     hid_events: hid_events::HidEvents,
@@ -180,6 +184,7 @@ pub(crate) struct Mach {
     search: Option<search::Search>,
     locationd: Option<locationd::Locationd>,
     accounts: Option<accounts::Accounts>,
+    timed: Option<timed::Timed>,
     media_server: Option<media_server::MediaServer>,
     distnote: Option<distnote::Distnote>,
     workspace: Option<workspace::Workspace>,
@@ -226,6 +231,8 @@ impl Mach {
             springboard_services: None,
             status_bar: None,
             clock: status_bar::Clock::default(),
+            wall_clock: Rc::default(),
+            clock_generation: 0,
             battery: Default::default(),
             wifi: wifi::Wifi::default(),
             hid_events: hid_events::HidEvents::default(),
@@ -239,6 +246,7 @@ impl Mach {
             search: None,
             locationd: None,
             accounts: None,
+            timed: None,
             media_server: None,
             distnote: None,
             workspace: None,
@@ -525,6 +533,9 @@ impl Mach {
         }
         if let Some(locationd) = &mut self.locationd {
             locationd.remove_port(name);
+        }
+        if let Some(timed) = &mut self.timed {
+            timed.remove_port(name);
         }
         if let Some(accounts) = &mut self.accounts {
             accounts.remove_port(name);
@@ -1120,6 +1131,9 @@ impl Mach {
         if self.distnote.as_ref().is_some_and(|service| service.owns(destination)) {
             return self.distnote_message(destination, request);
         }
+        if self.timed.as_ref().is_some_and(|service| service.owns(destination)) {
+            return self.timed_message(destination, request);
+        }
         if self.accounts.as_ref().is_some_and(|service| service.owns(destination)) {
             return self.accounts_message(destination, request);
         }
@@ -1283,9 +1297,7 @@ impl Mach {
             let ticks = if destination == SYSTEM_CLOCK_PORT {
                 Duration::from_nanos(self.monotonic_ticks())
             } else {
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
+                self.wall_clock.now()
             };
             reply.extend(NDR);
             reply.extend(0u32.to_le_bytes());
@@ -1768,6 +1780,21 @@ impl Mach {
         body.extend(NDR);
         body.extend([0; 16]);
         Some((true, body))
+    }
+
+    pub(crate) fn share_wall_clock(&mut self, clock: Rc<crate::wall_clock::WallClock>) {
+        self.clock_generation = clock.generation();
+        self.wall_clock = clock;
+    }
+
+    pub(crate) fn refresh_wall_clock(&mut self) {
+        let generation = self.wall_clock.generation();
+        if generation != self.clock_generation {
+            self.clock_generation = generation;
+            self.clock = status_bar::Clock::default();
+            self.status_bar_changed();
+            self.publish_notification(crate::wall_clock::CHANGED);
+        }
     }
 
     /// Gives `name` a new state and tells its observers.

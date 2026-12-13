@@ -1,9 +1,9 @@
 GUEST = build/abi-probe
-PACKAGE_VERSION ?= 0.6.7
+PACKAGE_VERSION ?= 0.6.8
 IOS_SIMULATOR ?= booted
 IOS_PACKAGE ?= build/dist/PortQuarry-$(PACKAGE_VERSION)-iOS-arm64-unsigned.ipa
 ANDROID_PACKAGE ?= build/dist/PortQuarry-$(PACKAGE_VERSION)-Android-arm64.apk
-ANDROID_VERSION_CODE ?= 20070
+ANDROID_VERSION_CODE ?= 20080
 
 .PHONY: cpu cpu-test ios-simulator ios-ipa ios-device-check release
 cpu:
@@ -402,6 +402,13 @@ spotlight-icons-smoke: | build
 	@test -n "$(FIRMWARE_ROOT)" || { echo "Set FIRMWARE_ROOT to the extracted iPhone3,1 10A403 firmware" >&2; exit 2; }
 	cargo run --locked --manifest-path mobile/Cargo.toml --release --example spotlight-icons-smoke -- \
 		"$(FIRMWARE_ROOT)" build/spotlight-icons
+
+# The original About page opens and changing the date and hour updates the guest clock.
+.PHONY: settings-smoke
+settings-smoke: | build
+	@test -n "$(FIRMWARE_ROOT)" || { echo "Set FIRMWARE_ROOT to the extracted iPhone3,1 10A403 firmware" >&2; exit 2; }
+	cargo run --locked --manifest-path mobile/Cargo.toml --release --example settings-smoke -- \
+		"$(FIRMWARE_ROOT)" build/settings
 
 # Picking another Region Format in Settings reaches the running Home screen, whose clock
 # turns to the region's 24-hour time.

@@ -60,6 +60,7 @@ mod ui_sound;
 mod uikit_output;
 mod vm;
 mod wallpaper;
+mod wall_clock;
 mod wifi_state;
 mod workspace_snapshot;
 mod xattr;
