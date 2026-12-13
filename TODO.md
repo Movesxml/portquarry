@@ -65,7 +65,7 @@ PortQuarry can't get root on the phone itself: apps on iOS and Android are sandb
 - Seven issues filed from the Telegram group (#86 to #92).
 - [x] #86 confirmed on an iPhone 11 with JIT: the tap after 71 taps works. Closed.
 - [ ] #89: Where's My Water? Free 1.0.2 plays from the Home screen with JIT on the iPhone 11 (volume at zero, not listened to). The report is about the paid 1.0.2; waiting for the reporter.
-- [ ] #88 (games stay in English): not reproduced. With zh-Hans first in `AppleLanguages`, Where's My Water? Free 1.0.2 shows Chinese menus on the Mac (`GAME_LANGUAGE=zh-Hans` with `game-play`). Asked for a game that stays in English.
+- [x] #88 (games stay in English): not reproduced, and the contributor confirmed it was the game's saved data (#84). Closed.
 
 ## Done in 0.6.3
 
