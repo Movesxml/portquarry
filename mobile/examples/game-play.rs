@@ -16,6 +16,7 @@
 //!   quit
 //!
 //! GAME_LANGUAGE=zh-Hans opens the app with that language first in the guest's list.
+//! GAME_HOME=1 stays on the first Home screen page instead, to open the built-in apps.
 //!
 //! The guest's clock is the host's, so an app sees the time between commands pass at once.
 
@@ -60,12 +61,16 @@ fn main() -> io::Result<()> {
         global.insert("AppleLanguages".into(), plist::Value::Array(vec![language.into(), "en".into()]));
         plist::Value::Dictionary(global).to_file_binary(&path).map_err(io::Error::other)?;
     }
-    device.drag((280.0, 250.0), (40.0, 250.0), 20)?;
-    device.run(Duration::from_millis(200))?;
-    device.touch(TouchPhase::Up, (40.0, 250.0));
-    device.run(Duration::from_secs(2))?;
-    device.tap(ICON)?;
-    device.run(Duration::from_secs(10))?;
+    if std::env::var_os("GAME_HOME").is_some_and(|value| value == "1") {
+        device.run(Duration::from_secs(2))?;
+    } else {
+        device.drag((280.0, 250.0), (40.0, 250.0), 20)?;
+        device.run(Duration::from_millis(200))?;
+        device.touch(TouchPhase::Up, (40.0, 250.0));
+        device.run(Duration::from_secs(2))?;
+        device.tap(ICON)?;
+        device.run(Duration::from_secs(10))?;
+    }
 
     let mut turn = Turn::None;
     let mut count = 0;
