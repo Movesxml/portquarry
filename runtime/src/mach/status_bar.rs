@@ -2,7 +2,7 @@ use super::{Mach, HEADER_SIZE, NDR};
 use crate::battery::{BatteryState, HostBattery};
 use crate::vm::Vm;
 use pqcpu::mem::Memory;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const SERVICE: &[u8] = b"com.apple.UIKit.statusbarserver";
 
@@ -99,7 +99,7 @@ impl Mach {
         if bytes[0] != 0 && !text.is_empty() {
             self.clock = Clock {
                 text: text.to_vec(),
-                minute: wall_clock().as_secs() / 60,
+                minute: self.wall_clock.now().as_secs() / 60,
             };
         }
     }
@@ -133,7 +133,7 @@ impl Mach {
     }
 
     fn publish_status_bar(&mut self, port: u32, memory: &mut Memory, vm: &mut Vm) -> bool {
-        let wall = wall_clock();
+        let wall = self.wall_clock.now();
         let clock = clock_text(&self.clock, wall.as_secs());
         let record = record(self.wide_context, &clock, self.battery, self.wifi_online());
         let length = record.len() as u32;
@@ -166,10 +166,6 @@ impl Mach {
 
 /// UIStatusBarComposedData's item for the battery percentage, next to the battery item (6).
 const BATTERY_PERCENT_ITEM: usize = 7;
-
-fn wall_clock() -> Duration {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
-}
 
 /// SpringBoard's time string while it is current. It may lag a minute behind, while
 /// SpringBoard's own minute timer has yet to fire; an older one means SpringBoard has stopped
@@ -244,7 +240,7 @@ mod tests {
         let mut app = Mach::new(false);
         app.set_status_clock(springboard.status_clock());
 
-        let now = wall_clock().as_secs();
+        let now = springboard.wall_clock.now().as_secs();
         let clock = clock_text(&app.clock, now);
         assert_eq!(clock, "下午1:52".as_bytes());
         // Until SpringBoard's own minute timer posts the next minute.
@@ -255,7 +251,7 @@ mod tests {
 
     #[test]
     fn without_springboard_the_clock_has_am_or_pm() {
-        let now = wall_clock().as_secs();
+        let now = 1_700_000_000;
         let clock = clock_text(&Clock::default(), now);
         assert!(clock.ends_with(b" AM") || clock.ends_with(b" PM"));
         let stale = Clock {

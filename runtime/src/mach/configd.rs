@@ -29,6 +29,7 @@ const INTERFACE_IPV4: &str = "State:/Network/Interface/en0/IPv4";
 const AIRPORT: &str = "State:/Network/Interface/en0/AirPort";
 const SERVICE_IPV4: &str = "State:/Network/Service/PortQuarry/IPv4";
 const INTERFACES: &str = "State:/Network/Interface";
+const INTERFACE_NAMER: &str = "Plugin:InterfaceNamer";
 /// The keys whose values change when the guest goes on or off line.
 const NETWORK_KEYS: [&str; 4] = [GLOBAL_IPV4, INTERFACE_IPV4, AIRPORT, SERVICE_IPV4];
 
@@ -38,6 +39,7 @@ pub(super) struct Configd {
     sessions: BTreeMap<u32, Session>,
     /// Whether the store describes a joined Wi-Fi network with a route, or no network at all.
     online: bool,
+    interfaces_ready_at: f64,
 }
 
 #[derive(Default)]
@@ -77,7 +79,7 @@ impl Configd {
                 && matches!(id, GET | GET_MULTIPLE | NOTIFY_VIA_PORT | NOTIFY_SET)
     }
 
-    /// The store's value for a key, as a phone joined to the virtual Wi-Fi network has it.
+    /// The store's value for a key on the virtual device.
     fn value(&self, key: &str) -> Option<Value> {
         let dictionary = |entries: &[(&str, Value)]| {
             Value::Dictionary(
@@ -94,6 +96,11 @@ impl Configd {
                 "Interfaces",
                 Value::Array(vec![text("lo0"), text(INTERFACE)]),
             )]));
+        }
+        if key == INTERFACE_NAMER {
+            // InterfaceNamer publishes this marker when IOKit has finished enumerating
+            // interfaces. The virtual interfaces already have names when configd starts.
+            return Some(dictionary(&[("*QUIET*", Value::Real(self.interfaces_ready_at))]));
         }
         if !self.online {
             return None;
@@ -132,6 +139,7 @@ impl Mach {
         let server = self.allocate_name()?;
         self.configd.server = Some(server);
         self.configd.online = online;
+        self.configd.interfaces_ready_at = self.wall_clock.now().as_secs_f64() - 978_307_200.0;
         self.services.insert(SERVICE.to_vec(), server);
         Some(())
     }
@@ -269,7 +277,7 @@ impl Mach {
                     return Ok(success());
                 }
                 let mut values = Dictionary::new();
-                let candidates = NETWORK_KEYS.iter().copied().chain([INTERFACES]);
+                let candidates = NETWORK_KEYS.iter().copied().chain([INTERFACES, INTERFACE_NAMER]);
                 for key in candidates {
                     let wanted = keys.iter().any(|wanted| wanted == key)
                         || patterns.iter().any(|pattern| pattern_matches(pattern, key));
@@ -457,7 +465,17 @@ fn bad_id() -> (bool, Vec<u8>) {
 
 #[cfg(test)]
 mod tests {
-    use super::pattern_matches;
+    use super::{pattern_matches, Configd, INTERFACE_NAMER};
+
+    #[test]
+    fn interface_naming_is_complete_even_when_offline() {
+        let mut store = Configd { interfaces_ready_at: 123.0, ..Configd::default() };
+        for online in [false, true] {
+            store.online = online;
+            let state = store.value(INTERFACE_NAMER).unwrap();
+            assert_eq!(state.as_dictionary().unwrap()["*QUIET*"].as_real(), Some(123.0));
+        }
+    }
 
     #[test]
     fn key_patterns_match_like_regular_expressions() {

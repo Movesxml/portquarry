@@ -18,7 +18,7 @@ use super::{xpc, Mach, HEADER_SIZE, SEND_INVALID_DATA, SEND_INVALID_DEST, SEND_T
 use crate::macho::word;
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const SERVICE: &[u8] = b"com.apple.locationd.registration";
 const NAME: &[u8] = b"kCLConnectionMessageNameKey";
@@ -165,9 +165,7 @@ impl Mach {
         let Some(reading) = Reading::new(field, acceleration) else {
             return;
         };
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0.0, |time| time.as_secs_f64() - ABSOLUTE_TIME_OFFSET);
+        let timestamp = self.wall_clock.now().as_secs_f64() - ABSOLUTE_TIME_OFFSET;
         let message = heading_message(&reading.record(timestamp));
         let mut due = Vec::new();
         for (&client, subscription) in &daemon.headings {

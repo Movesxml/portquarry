@@ -32,6 +32,7 @@ pub struct Firmware {
     network: Rc<Cell<bool>>,
     pub(crate) wifi: Rc<crate::wifi_state::WifiState>,
     pub(crate) brightness: Rc<crate::brightness::Brightness>,
+    pub(crate) wall_clock: Rc<crate::wall_clock::WallClock>,
     /// The container of the imported app this process runs, if it is one. On a device the app's
     /// bundle lies in its container, next to Documents, Library and tmp, and old games (Unity
     /// before 4, for one) find those as "the bundle's folder/../Documents". Imported bundles are
@@ -157,6 +158,7 @@ impl Firmware {
             network: Rc::default(),
             wifi: Rc::default(),
             brightness: Rc::default(),
+            wall_clock: Rc::default(),
             container: None,
             commpage,
             build,
@@ -302,9 +304,11 @@ impl Firmware {
         let wifi = crate::wifi_state::WifiState::mount(&volume)?;
         crate::wifi_state::seed_network_service(&volume)?;
         let brightness = crate::brightness::Brightness::mount(&volume)?;
+        let wall_clock = crate::wall_clock::WallClock::mount(&volume)?;
         let applications = crate::app_homes::ApplicationHomes::open(&volume)?;
         self.wifi = Rc::new(wifi);
         self.brightness = Rc::new(brightness);
+        self.wall_clock = Rc::new(wall_clock);
         self.data = Some(Rc::new(MountedData {
             root: volume,
             _lock: lock,

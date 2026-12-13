@@ -403,6 +403,13 @@ spotlight-icons-smoke: | build
 	cargo run --locked --manifest-path mobile/Cargo.toml --release --example spotlight-icons-smoke -- \
 		"$(FIRMWARE_ROOT)" build/spotlight-icons
 
+# The original About page opens and changing the date and hour updates the guest clock.
+.PHONY: settings-smoke
+settings-smoke: | build
+	@test -n "$(FIRMWARE_ROOT)" || { echo "Set FIRMWARE_ROOT to the extracted iPhone3,1 10A403 firmware" >&2; exit 2; }
+	cargo run --locked --manifest-path mobile/Cargo.toml --release --example settings-smoke -- \
+		"$(FIRMWARE_ROOT)" build/settings
+
 # Picking another Region Format in Settings reaches the running Home screen, whose clock
 # turns to the region's 24-hour time.
 .PHONY: region-smoke

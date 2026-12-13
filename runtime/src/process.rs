@@ -464,6 +464,7 @@ impl Process {
         #[cfg(any(target_vendor = "apple", target_os = "android"))]
         let mut fmod_output = None;
         if let Some(firmware) = &firmware {
+            mach.share_wall_clock(firmware.wall_clock.clone());
             let (mut services, prefix) = firmware.bootstrap(args[0]);
             if firmware.commpage == 0xffff1000 {
                 mach.share_brightness(firmware.brightness.clone());
@@ -481,6 +482,8 @@ impl Process {
                     .ok_or_else(|| io::Error::other("cannot register the location daemon"))?;
                 mach.install_accounts()
                     .ok_or_else(|| io::Error::other("cannot register the account store"))?;
+                mach.install_timed()
+                    .ok_or_else(|| io::Error::other("cannot register the clock daemon"))?;
                 let movies = firmware.clone();
                 mach.install_media_server(
                     Box::new(move |path| movies.resolve(path).ok()),
@@ -2218,7 +2221,9 @@ impl Process {
                     let outcome = match self.system_sound_stub {
                         Some(stub) => {
                             let thread = self.scheduler.current.id;
-                            self.sound_completions.played(&mut self.cpu, stub, id, length, thread)?
+                            self.sound_completions.played(
+                                &mut self.cpu, stub, id, self.mach.wall_clock.now() + length, thread,
+                            )?
                         }
                         None => crate::system_sound::Outcome::Return(0),
                     };
@@ -2820,6 +2825,7 @@ impl Process {
                     args[..3].try_into().unwrap(),
                     self.network_online,
                 ),
+                57 => bsd::symlink(&self.cpu.mem, self.firmware.as_ref(), args[0], args[1]),
                 58 => bsd::readlink(
                     &mut self.cpu.mem,
                     self.firmware.as_ref(),
@@ -2889,6 +2895,7 @@ impl Process {
                 106 => self.files.listen(args[0], args[1] as i32),
                 116 => self.gettimeofday(args[0], args[1]),
                 117 => bsd::getrusage(&mut self.cpu.mem, args[0], args[1]),
+                122 => self.settimeofday(args[0], args[1]),
                 123 => self.files.fchown(args[0], args[1], args[2]),
                 124 => self.files.fchmod(args[0], args[1]),
                 128 => bsd::rename(&self.cpu.mem, self.firmware.as_ref(), args[0], args[1]),
@@ -3489,6 +3496,7 @@ impl Process {
             self.mach
                 .follow_network(firmware.network_enabled(), &mut self.cpu.mem, &mut self.vm);
         }
+        self.mach.refresh_wall_clock();
         self.mach.expire_timers();
         self.mach.refresh_display();
         self.mach.refresh_media();
@@ -3553,15 +3561,36 @@ impl Process {
     }
 
     fn gettimeofday(&mut self, timeval: u32, timezone: u32) -> Result<u32, u32> {
-        if timezone != 0 && !self.cpu.mem.write_raw(timezone, &[0; 8]) {
+        if timezone != 0 && !self.cpu.mem.write_raw(timezone, &self.mach.wall_clock.timezone()) {
             return Err(EFAULT);
         }
         if timeval == 0 {
             return Ok(0);
         }
-        let time = semaphore::wall_time();
+        let time = self.mach.wall_clock.now();
         self.cpu.st.r[1] = time.subsec_micros();
         Ok(time.as_secs() as u32)
+    }
+
+    fn settimeofday(&self, timeval: u32, timezone: u32) -> Result<u32, u32> {
+        let read = |address| {
+            let mut bytes = [0; 8];
+            if !crate::vm::range_allows(&self.cpu.mem, address, 8, PROT_R as u32)
+                || !self.cpu.mem.read_raw(address, &mut bytes)
+            {
+                return Err(EFAULT);
+            }
+            Ok(bytes)
+        };
+        let time = (timeval != 0).then(|| read(timeval)).transpose()?;
+        let zone = (timezone != 0).then(|| read(timezone)).transpose()?;
+        if let Some(time) = time {
+            self.mach.wall_clock.set(word(&time, 0) as i32, word(&time, 4) as i32)?;
+        }
+        if let Some(zone) = zone {
+            self.mach.wall_clock.set_timezone(zone);
+        }
+        Ok(0)
     }
 
     fn shared_region(&mut self, output: u32) -> io::Result<Result<u32, u32>> {

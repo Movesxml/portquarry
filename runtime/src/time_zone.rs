@@ -50,7 +50,16 @@ pub(crate) fn link_target(volume: &Path, relative: &Path) -> Option<PathBuf> {
         return None;
     }
     let target = fs::read_link(volume.join(LINK)).ok()?;
-    target.starts_with(ZONES).then_some(target)
+    is_zone_link(relative, &target).then_some(target)
+}
+
+/// The zoneinfo directory lies on the firmware volume and its link on the data volume.
+pub(crate) fn is_zone_link(relative: &Path, target: &Path) -> bool {
+    relative == Path::new(LINK)
+        && target.strip_prefix(ZONES).is_ok_and(|zone| {
+            !zone.as_os_str().is_empty()
+                && zone.components().all(|part| matches!(part, Component::Normal(_)))
+        })
 }
 
 /// The firmware's zone for the host's, if both have the same offset now. Rules have changed since

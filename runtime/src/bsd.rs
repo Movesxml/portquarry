@@ -20,7 +20,7 @@ use std::mem::MaybeUninit;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 pub(crate) const EBADF: u32 = 9;
@@ -1912,6 +1912,28 @@ pub(crate) fn link(
     fs::hard_link(source, target).map(|()| 0).map_err(errno)
 }
 
+pub(crate) fn symlink(
+    memory: &Memory,
+    firmware: Option<&Firmware>,
+    target: u32,
+    link: u32,
+) -> BsdResult {
+    let target = guest_path(memory, target)?;
+    let link = guest_path(memory, link)?;
+    let firmware = firmware.ok_or(ENOENT)?;
+    let host = firmware.writable(&link, false).map_err(errno)?;
+    let link = firmware.guest_path_for(&host).map_err(errno)?;
+    let relative = link.strip_prefix("/private/var").map_err(|_| EROFS)?;
+    // Store relative references that stay within the volume even if the link moves.
+    // Firmware resolves the system zone link in the guest namespace.
+    if !target.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+        && !crate::time_zone::is_zone_link(relative, &target)
+    {
+        return Err(ENOTSUP);
+    }
+    std::os::unix::fs::symlink(target, host).map(|()| 0).map_err(errno)
+}
+
 pub(crate) fn unlink(memory: &Memory, firmware: Option<&Firmware>, pointer: u32) -> BsdResult {
     let path = guest_path(memory, pointer)?;
     let firmware = firmware.ok_or(ENOENT)?;
@@ -2841,6 +2863,13 @@ mod tests {
         assert!(memory.write_raw(0x1400, b"/tmp/saved\0"));
         assert!(memory.write_raw(0x1500, b"ab"));
         assert!(memory.write_raw(0x1600, b"com.apple.test\0"));
+
+        assert!(memory.write_raw(0x1800, b"file\0"));
+        assert!(memory.write_raw(0x1900, b"/var/tmp/alias\0"));
+        assert_eq!(symlink(&memory, Some(&firmware), 0x1800, 0x1900), Ok(0));
+        assert_eq!(fs::read_link(data.join("tmp/alias"))?, Path::new("file"));
+        assert_eq!(symlink(&memory, Some(&firmware), 0x1800, 0x1900), Err(17));
+        assert_eq!(symlink(&memory, Some(&firmware), 0x1800, 0x1200), Err(EROFS));
 
         let mut files = Files::for_firmware(Some(&firmware), 42);
         let mut vm = Vm::default();

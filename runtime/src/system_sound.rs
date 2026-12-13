@@ -374,9 +374,10 @@ impl Completions {
         Ok(Some(outcome))
     }
 
-    /// Called as `id` starts playing for `length`. Returns `Running` if the thread now adds the
+    /// Called as `id` starts playing, with its completion time on the guest clock. Returns
+    /// `Running` if the thread now adds the
     /// timer for its completion, or `Return(0)` if it has none.
-    pub(crate) fn played(&mut self, cpu: &mut Cpu, stub: u32, id: u32, length: Duration, thread: u32) -> io::Result<Outcome> {
+    pub(crate) fn played(&mut self, cpu: &mut Cpu, stub: u32, id: u32, fire: Duration, thread: u32) -> io::Result<Outcome> {
         let Some(completion) = self.registered.get(&id).copied() else {
             return Ok(Outcome::Return(0));
         };
@@ -395,7 +396,7 @@ impl Completions {
         if !cpu.mem.write_raw(context, &words) {
             return Err(io::Error::other("cannot write a system sound timer context"));
         }
-        let fire = (crate::semaphore::wall_time() + length).as_secs_f64() - ABSOLUTE_TIME_EPOCH;
+        let fire = fire.as_secs_f64() - ABSOLUTE_TIME_EPOCH;
         let fire = fire.to_bits();
         use Argument::{Number as N, Result as R};
         let run_loop = match completion.run_loop {
