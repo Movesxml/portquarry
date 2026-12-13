@@ -123,6 +123,23 @@ impl LegacyVolume {
     }
 }
 
+/// Holds the same lock as a mounted guest for the entire offline edit.
+pub fn with_unmounted_data_volume<T>(
+    directory: &Path,
+    edit: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<T> {
+    let volume = directory.canonicalize()?;
+    let lock = File::open(&volume)?;
+    lock_exclusive(&lock).map_err(|error| {
+        if error.kind() == io::ErrorKind::WouldBlock {
+            io::Error::other("The iOS 6 data volume is still in use")
+        } else {
+            error
+        }
+    })?;
+    edit(&volume)
+}
+
 /// Takes an exclusive `flock` on `file`. A session that has just closed, or an app process that
 /// was killed but has not finished exiting, can still hold it for a moment, so a held lock is
 /// tried again for up to five seconds before its EWOULDBLOCK is returned. Tests wait one second.
@@ -377,10 +394,22 @@ mod tests {
 
 #[cfg(test)]
 mod lock_tests {
-    use super::lock_exclusive;
+    use super::{lock_exclusive, with_unmounted_data_volume};
     use std::fs::File;
     use std::os::fd::AsRawFd;
     use std::time::Duration;
+
+    #[test]
+    fn an_offline_edit_excludes_a_guest_mount() {
+        let volume = tempfile::tempdir().unwrap();
+        with_unmounted_data_volume(volume.path(), |directory| {
+            let mount = File::open(directory)?;
+            assert_eq!(unsafe { libc::flock(mount.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) }, -1);
+            assert_eq!(std::io::Error::last_os_error().kind(), std::io::ErrorKind::WouldBlock);
+            Ok(())
+        }).unwrap();
+        lock_exclusive(&File::open(volume.path()).unwrap()).unwrap();
+    }
 
     #[test]
     fn a_lock_released_soon_is_taken() {

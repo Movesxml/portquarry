@@ -24,7 +24,7 @@ struct SettingsView: View {
 
     /// Nothing can be started while there is no firmware or one is being installed.
     private var unavailable: Bool {
-        if session.firmware == nil || installer.isWorking { return true }
+        if session.firmware == nil || installer.isWorking || session.isChangingAppData { return true }
         switch session.phase {
         case .idle, .failed, .running: return false
         default: return true
@@ -73,10 +73,13 @@ struct SettingsView: View {
             Section {
                 let applications = session.applications
                 ForEach(applications, id: \.self) { application in
-                    Button(application.deletingPathExtension().lastPathComponent) {
-                        open { session.runApplication(application, network: network, sound: sound) }
+                    NavigationLink {
+                        AppDetailsView(application: application, canOpen: !unavailable) {
+                            open { session.runApplication(application, network: network, sound: sound) }
+                        }
+                    } label: {
+                        Text(application.deletingPathExtension().lastPathComponent)
                     }
-                    .disabled(unavailable)
                     .swipeActions(allowsFullSwipe: false) {
                         if session.isRemovableApplication(application) {
                             Button("Remove", role: .destructive) {
@@ -218,6 +221,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .disabled(session.isChangingAppData)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { updates.check() }

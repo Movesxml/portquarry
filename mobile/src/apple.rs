@@ -603,6 +603,62 @@ unsafe extern "C" fn pq_guest_uninstall_application(application: *const c_char) 
     })
 }
 
+type AppDetailsHandler = extern "C" fn(*mut c_void, *const u8, usize);
+
+#[no_mangle]
+unsafe extern "C" fn pq_app_details(
+    application: *const c_char,
+    volume: *const c_char,
+    storage: *const c_char,
+    callback: AppDetailsHandler,
+    context: *mut c_void,
+    error: *mut c_char,
+    capacity: usize,
+) -> bool {
+    let result = (|| {
+        let fields = crate::app_data::details(
+            &path_from_c(application)?, &path_from_c(volume)?, &path_from_c(storage)?,
+        )?;
+        let value = plist::Value::Array(fields.into_iter().map(plist::Value::String).collect());
+        let mut bytes = Vec::new();
+        value.to_writer_binary(&mut bytes).map_err(io::Error::other)?;
+        callback(context, bytes.as_ptr(), bytes.len());
+        Ok(())
+    })();
+    if let Err(reason) = result {
+        write_error(error, capacity, reason);
+        return false;
+    }
+    true
+}
+
+#[no_mangle]
+unsafe extern "C" fn pq_app_data_change(
+    action: u32,
+    volume: *const c_char,
+    storage: *const c_char,
+    identifier: *const c_char,
+    output: *mut c_char,
+    capacity: usize,
+) -> bool {
+    let result = (|| {
+        let action = crate::app_data::Action::try_from(action)?;
+        crate::app_data::change(
+            action, &path_from_c(volume)?, &path_from_c(storage)?, &text_from_c(identifier),
+        )
+    })();
+    match result {
+        Ok(path) => {
+            write_text(output, capacity, &path.as_deref().map(|path| path.to_string_lossy()).unwrap_or_default());
+            true
+        }
+        Err(error) => {
+            write_error(output, capacity, error);
+            false
+        }
+    }
+}
+
 #[no_mangle]
 extern "C" fn pq_guest_close() {
     crate::host_touch::connect(None);

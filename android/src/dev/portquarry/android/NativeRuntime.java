@@ -23,6 +23,10 @@ final class NativeRuntime {
     static native void nativeInstallApplication(String archive, String scratch, String documents) throws IOException;
     /** Takes an imported app off the running Home screen; false when it was not on it. */
     static native boolean nativeUninstallApplication(String archive) throws IOException;
+    static native String[] nativeAppDetails(String application, String volume, String storage) throws IOException;
+    static native String nativeAppDataChange(int action, String volume, String storage, String identifier)
+        throws IOException;
+
     /** The imported app SpringBoard was asked to delete, or null. */
     static native String nativeTakeApplicationRemoval();
     static native boolean nativeOpenApplication(String firmwareRoot, int fd, String scratch,

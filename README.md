@@ -28,6 +28,13 @@ Download the APK to your phone and open it. If Android prompts you, allow instal
 
 After setting up iOS 6, open **PortQuarry Settings → Open IPA…** to run a compatible 32-bit iOS app from a file on your device.
 
+Use **Add App to Home…** to keep an app in PortQuarry, then tap it under **Your apps** to see
+its package details, open it, or manage its Documents and Library. **Export Data** saves a copy
+in `Android/data/dev.portquarry.android/files/App Data/<bundle identifier>/` on external storage.
+You can retrieve it over USB on devices that expose that folder. **Import Data** reads from
+the same location. **Clear Data** empties the app’s Documents and Library and keeps the app
+installed. Import and Clear ask for confirmation and restart Home if iOS 6 was running.
+
 ### First launch
 
 1. Open PortQuarry and tap **Download iOS 6.0**. The app downloads the iPhone 4 GSM firmware, build **10A403**, from Apple and unpacks it on your device. The download is about 930 MB. Keep about 3.2 GB free for setup.

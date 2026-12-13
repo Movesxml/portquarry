@@ -567,6 +567,63 @@ extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeUninstallAppl
     }
 }
 
+#[no_mangle]
+extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeAppDetails<'local>(
+    mut env: JNIEnv<'local>,
+    _: JClass,
+    application: JString,
+    volume: JString,
+    storage: JString,
+) -> JObjectArray<'local> {
+    let result = (|| {
+        let application = string(&mut env, &application)?;
+        let volume = string(&mut env, &volume)?;
+        let storage = string(&mut env, &storage)?;
+        let fields = crate::app_data::details(Path::new(&application), Path::new(&volume), Path::new(&storage))?;
+        let output = env.new_object_array(fields.len() as jint, "java/lang/String", JObject::null())
+            .map_err(io::Error::other)?;
+        for (index, field) in fields.iter().enumerate() {
+            let value = env.new_string(field).map_err(io::Error::other)?;
+            env.set_object_array_element(&output, index as jint, &value).map_err(io::Error::other)?;
+        }
+        Ok(output)
+    })();
+    match result {
+        Ok(output) => output,
+        Err(error) => {
+            report(&mut env, error);
+            JObjectArray::from(JObject::null())
+        }
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeAppDataChange<'local>(
+    mut env: JNIEnv<'local>,
+    _: JClass,
+    action: jint,
+    volume: JString,
+    storage: JString,
+    identifier: JString,
+) -> JString<'local> {
+    let result = (|| {
+        let action = crate::app_data::Action::try_from(action as u32)?;
+        let volume = string(&mut env, &volume)?;
+        let storage = string(&mut env, &storage)?;
+        let identifier = string(&mut env, &identifier)?;
+        let output = crate::app_data::change(action, Path::new(&volume), Path::new(&storage), &identifier)?;
+        env.new_string(output.as_deref().map(|path| path.to_string_lossy()).unwrap_or_default())
+            .map_err(io::Error::other)
+    })();
+    match result {
+        Ok(output) => output,
+        Err(error) => {
+            report(&mut env, error);
+            JString::from(JObject::null())
+        }
+    }
+}
+
 /// The imported app the user asked SpringBoard to delete, or null.
 #[no_mangle]
 extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeTakeApplicationRemoval<'local>(

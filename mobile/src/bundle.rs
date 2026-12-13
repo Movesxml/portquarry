@@ -27,6 +27,46 @@ impl Backup {
     }
 }
 
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+pub(crate) fn details(package: &Path) -> io::Result<plist::Dictionary> {
+    const MAX_PLIST: u64 = 4 * 1024 * 1024;
+    let bytes = if package.is_dir() {
+        let mut bytes = Vec::new();
+        File::open(package.join("Info.plist"))?.take(MAX_PLIST + 1).read_to_end(&mut bytes)?;
+        bytes
+    } else {
+        let mut archive = ZipArchive::new(BufReader::new(File::open(package)?))?;
+        if archive.len() > MAX_ENTRIES {
+            return Err(invalid("the IPA contains too many entries"));
+        }
+        let mut bundle = None;
+        let mut info = None;
+        for index in 0..archive.len() {
+            let entry = archive.by_index_data(index)?;
+            let path = checked_path(&entry)?;
+            let Some((app, relative)) = payload_entry(&path) else { continue };
+            if bundle.as_ref().is_some_and(|previous| previous != app) {
+                return Err(invalid("the IPA contains more than one primary application"));
+            }
+            bundle.get_or_insert_with(|| app.to_owned());
+            if relative == Path::new("Info.plist") && !entry.is_symlink() && !entry.is_dir() {
+                if info.replace(index).is_some() {
+                    return Err(invalid("the IPA contains more than one Info.plist"));
+                }
+            }
+        }
+        let mut bytes = Vec::new();
+        archive.by_index(info.ok_or_else(|| invalid("the IPA has no Info.plist"))?)?
+            .take(MAX_PLIST + 1).read_to_end(&mut bytes)?;
+        bytes
+    };
+    if bytes.len() as u64 > MAX_PLIST {
+        return Err(invalid("the Info.plist is too large"));
+    }
+    plist::Value::from_reader(io::Cursor::new(bytes)).map_err(io::Error::other)?
+        .into_dictionary().ok_or_else(|| invalid("the Info.plist is not a dictionary"))
+}
+
 pub(crate) fn unpack(ipa: &Path, scratch: &Path) -> io::Result<(TempDir, PathBuf, Backup)> {
     unpack_file(File::open(ipa)?, scratch)
 }
@@ -45,33 +85,15 @@ pub(crate) fn unpack_file(ipa: File, scratch: &Path) -> io::Result<(TempDir, Pat
     let mut links = Vec::new();
     for index in 0..archive.len() {
         let entry = archive.by_index_data(index)?;
-        // enclosed_name normalizes ".." before we can check the top-level directory.
-        if entry.name()?.split(['/', '\\']).any(|part| part == "..") {
-            return Err(invalid("the IPA contains an unsafe path"));
-        }
-        let path = entry
-            .enclosed_name()
-            .ok_or_else(|| invalid("the IPA contains an unsafe path"))?;
+        let path = checked_path(&entry)?;
         if let Ok(relative) = path.strip_prefix("Container") {
             if !entry.is_symlink() && portquarry_runtime::is_application_backup_path(relative) {
                 entries.push((index, relative.to_owned()));
             }
             continue;
         }
-        let Some(relative) = path.strip_prefix("Payload").ok() else {
-            continue;
-        };
-        let mut parts = relative.components();
-        let Some(Component::Normal(app)) = parts.next() else {
-            continue;
-        };
-        let app = Path::new(app);
-        if app.extension().is_none_or(|extension| extension != "app") {
-            continue;
-        }
-        if parts.any(|component| !matches!(component, Component::Normal(_))) {
-            return Err(invalid("the IPA bundle contains an unsafe entry"));
-        }
+        let Some((app, _)) = payload_entry(&path) else { continue };
+        let relative = path.strip_prefix("Payload").unwrap();
         if bundle.as_ref().is_some_and(|previous| previous != app) {
             return Err(invalid(
                 "the IPA contains more than one primary application",
@@ -110,6 +132,22 @@ pub(crate) fn unpack_file(ipa: File, scratch: &Path) -> io::Result<(TempDir, Pat
             expanded,
         },
     ))
+}
+
+fn checked_path(entry: &zip::read::ZipFileEntry<'_>) -> io::Result<PathBuf> {
+    // enclosed_name normalizes ".." before we can check the top-level directory.
+    if entry.name()?.split(['/', '\\']).any(|part| part == "..") {
+        return Err(invalid("the IPA contains an unsafe path"));
+    }
+    entry.enclosed_name().ok_or_else(|| invalid("the IPA contains an unsafe path"))
+}
+
+fn payload_entry(path: &Path) -> Option<(&Path, &Path)> {
+    let relative = path.strip_prefix("Payload").ok()?;
+    let mut parts = relative.components();
+    let Component::Normal(app) = parts.next()? else { return None };
+    let app = Path::new(app);
+    (app.extension().is_some_and(|extension| extension == "app")).then(|| (app, parts.as_path()))
 }
 
 fn extract(

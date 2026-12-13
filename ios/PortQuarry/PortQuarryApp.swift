@@ -148,7 +148,7 @@ struct ContentView: View {
     }
 
     @MainActor private func startIdleSession() {
-        guard session.phase == .idle else { return }
+        guard session.phase == .idle, !session.isChangingAppData else { return }
         let environment = ProcessInfo.processInfo.environment
         if !autorunDone {
             // Lets automated runs open a guest without touching the screen.

@@ -462,6 +462,12 @@ public final class MainActivity extends Activity {
             });
             panel.addView(windowServer, new LinearLayout.LayoutParams(-1, -2));
         }
+        addHeading(panel, "Your apps");
+        for (File application : importedApplications()) {
+            String name = application.getName().replaceFirst("(?i)\\.ipa$", "");
+            addAction(panel, name, null, view -> showAppDetails(dialog, application, name));
+        }
+        addAction(panel, "BuzzBee", null, view -> showAppDetails(dialog, null, "BuzzBee"));
         addHeading(panel, "Diagnostic log");
         android.widget.Switch record = new android.widget.Switch(this);
         record.setText("Record diagnostic log");
@@ -850,21 +856,23 @@ public final class MainActivity extends Activity {
         File root = firmwareRoot();
         if (root == null || busy) return;
         boolean network = preferences.getBoolean(NETWORK_KEY, false);
-        startGuest("iOS 6", () -> {
-            File archive = File.createTempFile("portquarry-buzzbee-", ".ipa", getCacheDir());
-            try {
-                copyArchive(getAssets().open("BuzzBee.ipa"), archive);
-                java.util.List<String> archives = new java.util.ArrayList<>();
-                for (File application : importedApplications()) archives.add(application.getAbsolutePath());
-                archives.add(archive.getAbsolutePath());
-                NativeRuntime.nativeOpenHome(root.getAbsolutePath(), archives.toArray(new String[0]),
-                    getCacheDir().getAbsolutePath(), deviceDataPath(), documentsDirectory().getAbsolutePath(),
-                    network);
-                homeRunning = true;
-            } finally {
-                if (!archive.delete()) Log.w(TAG, "Unable to remove the temporary BuzzBee archive");
-            }
-        });
+        startGuest("iOS 6", () -> openHomeGuest(root, network));
+    }
+
+    private void openHomeGuest(File root, boolean network) throws IOException {
+        File archive = File.createTempFile("portquarry-buzzbee-", ".ipa", getCacheDir());
+        try {
+            copyArchive(getAssets().open("BuzzBee.ipa"), archive);
+            java.util.List<String> archives = new java.util.ArrayList<>();
+            for (File application : importedApplications()) archives.add(application.getAbsolutePath());
+            archives.add(archive.getAbsolutePath());
+            NativeRuntime.nativeOpenHome(root.getAbsolutePath(), archives.toArray(new String[0]),
+                getCacheDir().getAbsolutePath(), deviceDataPath(), documentsDirectory().getAbsolutePath(),
+                network);
+            homeRunning = true;
+        } finally {
+            if (!archive.delete()) Log.w(TAG, "Unable to remove the temporary BuzzBee archive");
+        }
     }
 
     /** Imported apps live here and appear on the Home screen, as in the iOS app's Documents/Apps. */
@@ -983,8 +991,180 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static final int EXPORT_DATA = 0;
+    private static final int IMPORT_DATA = 1;
+    private static final int CLEAR_DATA = 2;
+
+    private String appDataStorage() {
+        File directory = getExternalFilesDir(null);
+        return directory == null ? "" : directory.getAbsolutePath();
+    }
+
+    private void showAppDetails(AlertDialog settings, File application, String name) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(22), dp(8), dp(22), dp(6));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(name).setView(scroll)
+            .setPositiveButton("Back", null).show();
+        refreshAppDetails(settings, dialog, panel, application, null);
+    }
+
+    private void refreshAppDetails(AlertDialog settings, AlertDialog dialog, LinearLayout panel,
+                                   File application, String message) {
+        panel.removeAllViews();
+        addAppDetail(panel, "Loading app details…");
+        worker.post(() -> {
+            String[] fields = null;
+            String failure = null;
+            File archive = application;
+            try {
+                if (archive == null) {
+                    archive = File.createTempFile("portquarry-buzzbee-", ".ipa", getCacheDir());
+                    copyArchive(getAssets().open("BuzzBee.ipa"), archive);
+                }
+                fields = NativeRuntime.nativeAppDetails(archive.getAbsolutePath(), deviceDataPath(), appDataStorage());
+            } catch (IOException error) {
+                failure = error.getMessage();
+            } finally {
+                if (application == null && archive != null && !archive.delete()) {
+                    Log.w(TAG, "Unable to remove the temporary BuzzBee archive");
+                }
+            }
+            String[] details = fields;
+            String errorMessage = failure;
+            onUi(() -> {
+                if (!dialog.isShowing()) return;
+                panel.removeAllViews();
+                if (details != null) {
+                    dialog.setTitle(details[0]);
+                    addAppDetail(panel, "Name: " + details[0]);
+                    addAppDetail(panel, "Bundle Identifier: " + details[1]);
+                    addAppDetail(panel, "Version: " + (details[2].isEmpty() ? "Unknown" : details[2]));
+                    addAppDetail(panel, "Minimum iOS: " + (details[3].isEmpty() ? "Unknown" : details[3]));
+                    String size = details[4].isEmpty() ? "No data yet" :
+                        android.text.format.Formatter.formatFileSize(this, Long.parseLong(details[4]));
+                    addAppDetail(panel, "App Data: " + size);
+                } else if (errorMessage != null) {
+                    addAppDetail(panel, errorMessage);
+                }
+                addAction(panel, "Open", null, view -> {
+                    if (busy) return;
+                    dialog.dismiss();
+                    settings.dismiss();
+                    if (application != null) openApplication(Uri.fromFile(application));
+                    else openBundledApplication();
+                }).setEnabled(firmwareRoot() != null);
+                if (details != null) {
+                    boolean hasData = !details[4].isEmpty();
+                    boolean canImport = hasData && Boolean.parseBoolean(details[5]);
+                    addAction(panel, "Export Data", null, view ->
+                        changeAppData(settings, dialog, panel, application, details[1], EXPORT_DATA))
+                        .setEnabled(hasData);
+                    addAction(panel, "Import Data", null, view ->
+                        confirmAppDataChange(settings, dialog, panel, application, details[1], IMPORT_DATA))
+                        .setEnabled(canImport);
+                    addAction(panel, "Clear Data", null, view ->
+                        confirmAppDataChange(settings, dialog, panel, application, details[1], CLEAR_DATA))
+                        .setEnabled(hasData);
+                    if (hasData && !canImport) {
+                        addAppDetail(panel, "To import, place the backup in App Data/" + details[1]
+                            + " inside PortQuarry’s external files folder.");
+                    }
+                }
+                if (application != null) {
+                    addAction(panel, "Remove", null, view -> confirmRemoval(application, () -> {
+                        dialog.dismiss();
+                        settings.dismiss();
+                        showSettings();
+                    }));
+                }
+                if (message != null) addAppDetail(panel, message);
+            });
+        });
+    }
+
+    private void addAppDetail(LinearLayout panel, String value) {
+        TextView line = text(14, TEXT, false);
+        line.setText(value);
+        line.setTextIsSelectable(true);
+        line.setPadding(0, dp(4), 0, dp(4));
+        panel.addView(line);
+    }
+
+    private void confirmAppDataChange(AlertDialog settings, AlertDialog dialog, LinearLayout panel,
+                                      File application, String identifier, int action) {
+        boolean importing = action == IMPORT_DATA;
+        String title = importing ? "Import Data" : "Clear Data";
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(importing ? "This replaces the app’s current data for each folder included in the backup."
+                : "This deletes the app’s Documents and Library data. The app stays installed.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(title, (confirmation, which) ->
+                changeAppData(settings, dialog, panel, application, identifier, action))
+            .show();
+    }
+
+    private void changeAppData(AlertDialog settings, AlertDialog dialog, LinearLayout panel,
+                               File application, String identifier, int action) {
+        if (busy) return;
+        panel.removeAllViews();
+        addAppDetail(panel, "Working…");
+        Runnable change = () -> {
+            String message;
+            try {
+                String path = NativeRuntime.nativeAppDataChange(action, deviceDataPath(), appDataStorage(), identifier);
+                if (action == EXPORT_DATA) message = "Exported to " + path;
+                else message = action == IMPORT_DATA ? "App data imported." : "App data cleared.";
+            } catch (IOException error) {
+                message = error.getMessage();
+            }
+            String result = message;
+            onUi(() -> {
+                if (dialog.isShowing()) refreshAppDetails(settings, dialog, panel, application, result);
+            });
+        };
+        File root = firmwareRoot();
+        if (action != EXPORT_DATA && root != null && running) {
+            boolean network = preferences.getBoolean(NETWORK_KEY, false);
+            // startGuest closes the guest and suspended apps on the worker before changing data.
+            startGuest("iOS 6", () -> {
+                change.run();
+                openHomeGuest(root, network);
+            });
+        } else {
+            worker.post(() -> {
+                if (action != EXPORT_DATA) closeGuest();
+                change.run();
+            });
+        }
+    }
+
+    private void openBundledApplication() {
+        File root = firmwareRoot();
+        if (root == null || busy) return;
+        boolean network = preferences.getBoolean(NETWORK_KEY, false);
+        startGuest("BuzzBee", () -> {
+            File archive = File.createTempFile("portquarry-buzzbee-", ".ipa", getCacheDir());
+            try {
+                copyArchive(getAssets().open("BuzzBee.ipa"), archive);
+                try (ParcelFileDescriptor source = ParcelFileDescriptor.open(archive, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                    if (!openApplication(root, source, network)) throw new IOException("Unable to open BuzzBee");
+                }
+            } finally {
+                if (!archive.delete()) Log.w(TAG, "Unable to remove the temporary BuzzBee archive");
+            }
+        });
+    }
+
     /** SpringBoard's delete button asks first, as iOS does, then removes the imported app. */
     private void confirmRemoval(File application) {
+        confirmRemoval(application, () -> {});
+    }
+
+    private void confirmRemoval(File application, Runnable removed) {
         File parent = application.getParentFile();
         try {
             if (parent == null || !parent.getCanonicalFile().equals(applicationsDirectory().getCanonicalFile())) return;
@@ -1001,6 +1181,7 @@ public final class MainActivity extends Activity {
                     fail("Remove App", false, new IOException("Cannot delete " + application.getName()));
                     return;
                 }
+                onUi(removed);
                 if (!guestOpen || !homeRunning) return;
                 try {
                     if (NativeRuntime.nativeUninstallApplication(application.getAbsolutePath())) return;
