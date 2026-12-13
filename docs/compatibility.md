@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.6.6
+
+- **A page per app (#90):** tap an app under "Your apps" in the gear menu to see its name, bundle identifier, version, minimum iOS and the size of its data, and to open or remove it. **Export Data** copies its Documents and Library to a folder you can reach from outside (iOS: Files > On My iPhone > PortQuarry > App Data; Android: `Android/data/dev.portquarry.android/files/App Data`), **Import Data** puts that folder back, **Clear Data** empties both. Import and Clear restart the Home screen. Tapping an app in the list no longer opens it at once; "Open" is on its page.
+
+Checked: `make test`; the page, export, import, clear and open in the iOS Simulator; the same on an Android 15 emulator with the release APK, where Where's My Water? also opened from its page. Not driven on a real phone: the build was installed on an iPhone 11, and the Pixel 6 was in use.
+
 ## PortQuarry 0.6.5
 
 Fixes from a week of reports in the Telegram group. There is no 0.6.4.

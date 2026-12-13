@@ -1,6 +1,6 @@
 # TODO
 
-Updated for 0.6.5 (2026-12-12).
+Updated for 0.6.6 (2026-12-12).
 
 ## Next release
 
