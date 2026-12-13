@@ -15,6 +15,8 @@
 //!   turn none|cw|ccw         turn the saved pictures (and the points) for a landscape app
 //!   quit
 //!
+//! GAME_LANGUAGE=zh-Hans opens the app with that language first in the guest's list.
+//!
 //! The guest's clock is the host's, so an app sees the time between commands pass at once.
 
 mod common;
@@ -47,6 +49,17 @@ fn main() -> io::Result<()> {
     let network = std::env::var_os("SURVEY_NETWORK").is_some_and(|value| value == "1");
     let mut device =
         Device::unlocked_with_network(root, output, scratch.path(), &[package.to_owned()], None, network)?;
+    // GAME_LANGUAGE (zh-Hans, ja, ...) is the language the app finds when it starts. The Home
+    // screen, already running, stays in English.
+    if let Ok(language) = std::env::var("GAME_LANGUAGE") {
+        let path = scratch.path().join("data/mobile/Library/Preferences/.GlobalPreferences.plist");
+        let mut global = plist::Value::from_file(&path)
+            .ok()
+            .and_then(plist::Value::into_dictionary)
+            .unwrap_or_default();
+        global.insert("AppleLanguages".into(), plist::Value::Array(vec![language.into(), "en".into()]));
+        plist::Value::Dictionary(global).to_file_binary(&path).map_err(io::Error::other)?;
+    }
     device.drag((280.0, 250.0), (40.0, 250.0), 20)?;
     device.run(Duration::from_millis(200))?;
     device.touch(TouchPhase::Up, (40.0, 250.0));
@@ -57,8 +70,11 @@ fn main() -> io::Result<()> {
     let mut turn = Turn::None;
     let mut count = 0;
     save(&device, turn, &mut count)?;
-    fs::write(output.join("done"), "0 ready\n")?;
     let pipe = output.join("commands");
+    if !pipe.exists() && !std::process::Command::new("mkfifo").arg(&pipe).status()?.success() {
+        return Err(io::Error::other("could not make the commands pipe"));
+    }
+    fs::write(output.join("done"), "0 ready\n")?;
     loop {
         // A pipe ends when its writer closes it; the next writer opens it again.
         for line in BufReader::new(File::open(&pipe)?).lines() {

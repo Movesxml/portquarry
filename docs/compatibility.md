@@ -8,7 +8,9 @@ Fixes from a week of reports in the Telegram group. There is no 0.6.4.
 - **No music from the Home screen (#82, #89):** a pause such as the Home screen's launch animation could empty the host's sound queue and leave playback stopped for good. It starts again now. Seen with IronWars 1.5; Where's My Water? 1.0.2 is not confirmed yet.
 - **Packages with a backup (#84):** some offline IPAs carry `Container/Documents` and `Container/Library` next to `Payload`. They are restored into the app's container when it is first installed (saves, offline resources). An app that is already installed keeps its data; remove and add it again to restore.
 
-Both pull requests are by @dreampiggy. Checked: `make test`, `make game-sound-smoke`, four games reopened on the Mac, and the release APK on a Pixel 6. Not tried on an iPhone by us; the contributor tested both changes on an iPhone 16 Pro.
+Both pull requests are by @dreampiggy. Checked: `make test`, `make game-sound-smoke`, four games reopened on the Mac, and the release APK on a Pixel 6. The contributor tested both changes on an iPhone 16 Pro.
+
+After the release, on an iPhone 11 (iOS 26.0.1) with JIT: Zombies 1.4.0 opens on its packaged save, and after 71 taps in a row the next tap still opens its settings page (#86). Where's My Water? Free 1.0.2 opened from the Home screen reaches its menu at 60 fps and puts out sound; the phone's volume was at zero, so nobody listened to it.
 
 ## PortQuarry 0.6.3
 

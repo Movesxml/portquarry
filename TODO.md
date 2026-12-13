@@ -61,7 +61,9 @@ PortQuarry can't get root on the phone itself: apps on iOS and Android are sandb
 - #82: host OpenAL PCM playback restarts after an underrun (music missing when a game was opened from the Home screen).
 - #84: an IPA's `Container/` backup is restored into a new app container.
 - Seven issues filed from the Telegram group (#86 to #92).
-- [ ] Confirm #86 and #89 on a phone.
+- [x] #86 confirmed on an iPhone 11 with JIT: the tap after 71 taps works. Closed.
+- [ ] #89: Where's My Water? Free 1.0.2 plays from the Home screen with JIT on the iPhone 11 (volume at zero, not listened to). The report is about the paid 1.0.2; waiting for the reporter.
+- [ ] #88 (games stay in English): not reproduced. With zh-Hans first in `AppleLanguages`, Where's My Water? Free 1.0.2 shows Chinese menus on the Mac (`GAME_LANGUAGE=zh-Hans` with `game-play`). Asked for a game that stays in English.
 
 ## Done in 0.6.3
 
