@@ -278,6 +278,8 @@ struct Context {
     pack_alignment: u32,
     geometry: geometry::Geometry,
     sampling: sampling::Sampling,
+    current_program: u32,
+    program_attributes: HashMap<u32, u16>,
 }
 
 struct Sharegroup {
@@ -492,6 +494,8 @@ impl Gles {
                         pack_alignment: 4,
                         geometry: geometry::Geometry::default(),
                         sampling: sampling::Sampling::default(),
+                        current_program: 0,
+                        program_attributes: HashMap::new(),
                     },
                 );
                 if sharegroup != 0 {
@@ -854,6 +858,19 @@ impl Context {
             self.error = INVALID_OPERATION;
         }
         0
+    }
+
+    fn active_program_attributes(&mut self, host: &Host) -> io::Result<u16> {
+        let program = self.current_program;
+        if program == 0 {
+            return Ok(0);
+        }
+        if let Some(&mask) = self.program_attributes.get(&program) {
+            return Ok(mask);
+        }
+        let mask = shader::query_active_attributes(host, program)?;
+        self.program_attributes.insert(program, mask);
+        Ok(mask)
     }
 
     fn supports_texture_image_target(&self, target: u32) -> bool {

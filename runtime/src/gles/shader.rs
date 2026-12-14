@@ -37,6 +37,8 @@ pub(super) enum Operation {
     UniformMatrix(usize),
     Detach,
     VertexAttribute,
+    ShaderPrecisionFormat,
+    ReleaseShaderCompiler,
 }
 
 pub(super) const HOOKS: &[(u32, Hook)] = &[
@@ -78,6 +80,8 @@ pub(super) const HOOKS: &[(u32, Hook)] = &[
     (0x36a61d64, Hook::Shader(Operation::UniformMatrix(4))),
     (0x36a61958, Hook::Shader(Operation::Detach)),
     (0x36a61804, Hook::Shader(Operation::VertexAttribute)),
+    (0x36a622e8, Hook::Shader(Operation::ShaderPrecisionFormat)),
+    (0x36a622a0, Hook::Shader(Operation::ReleaseShaderCompiler)),
 ];
 
 pub(super) fn call(
@@ -116,9 +120,18 @@ pub(super) fn call(
             }
         }
         Attach => gl!(host, c"glAttachShader", (u32, u32), a, b),
-        Link => gl!(host, c"glLinkProgram", (u32), a),
-        Use => gl!(host, c"glUseProgram", (u32), a),
-        DeleteProgram => gl!(host, c"glDeleteProgram", (u32), a),
+        Link => {
+            context.program_attributes.remove(&a);
+            gl!(host, c"glLinkProgram", (u32), a);
+        }
+        Use => {
+            context.current_program = a;
+            gl!(host, c"glUseProgram", (u32), a);
+        }
+        DeleteProgram => {
+            context.program_attributes.remove(&a);
+            gl!(host, c"glDeleteProgram", (u32), a);
+        }
         DeleteShader => gl!(host, c"glDeleteShader", (u32), a),
         Source => {
             let Some(source) = shader_source(memory, b, c, d) else {
@@ -267,6 +280,44 @@ pub(super) fn call(
         UniformFloat2 => gl!(host, c"glUniform2f", (i32, f32, f32), a as i32, f32::from_bits(b), f32::from_bits(c)),
         Validate => gl!(host, c"glValidateProgram", (u32), a),
         Detach => gl!(host, c"glDetachShader", (u32, u32), a, b),
+        ReleaseShaderCompiler => {
+            if context.host_index != 1 {
+                return Ok(context.reject());
+            }
+            if !cfg!(target_os = "macos") {
+                gl!(host, c"glReleaseShaderCompiler", ());
+            }
+        }
+        ShaderPrecisionFormat => {
+            if context.host_index != 1
+                || !matches!(a, 0x8b30 | 0x8b31)
+                || !matches!(b, 0x8df0..=0x8df5)
+            {
+                return Ok(context.reject());
+            }
+            let (mut range, mut precision) = ([0i32; 2], 0i32);
+            if cfg!(target_os = "macos") {
+                if matches!(b, 0x8df0..=0x8df2) {
+                    range = [127, 127];
+                    precision = 23;
+                } else {
+                    range = [31, 30];
+                    precision = 0;
+                }
+            } else {
+                let get: unsafe extern "C" fn(u32, u32, *mut i32, *mut i32) =
+                    symbol(host, c"glGetShaderPrecisionFormat")?;
+                unsafe { get(a, b, range.as_mut_ptr(), &mut precision) };
+            }
+            if (c != 0
+                && (memory.write32(c, range[0] as u32).is_err()
+                    || c.checked_add(4)
+                        .is_none_or(|second| memory.write32(second, range[1] as u32).is_err())))
+                || (d != 0 && memory.write32(d, precision as u32).is_err())
+            {
+                return Ok(context.reject());
+            }
+        }
         VertexAttribute => {
             let Some([w]) = words(memory, stack) else {
                 return Ok(context.reject());
@@ -334,6 +385,66 @@ pub(super) fn call(
         }
     }
     Ok(0)
+}
+
+pub(super) fn query_active_attributes(host: &Host, program: u32) -> io::Result<u16> {
+    let get_program: unsafe extern "C" fn(u32, u32, *mut i32) = symbol(host, c"glGetProgramiv")?;
+    let mut linked = 0;
+    unsafe { get_program(program, 0x8b82, &mut linked) };
+    if linked == 0 {
+        return Ok(0);
+    }
+    let mut count = 0;
+    let mut max_len = 0;
+    unsafe {
+        get_program(program, 0x8b89, &mut count);
+        get_program(program, 0x8b8a, &mut max_len);
+    }
+    if count <= 0 {
+        return Ok(0);
+    }
+    let get_active: unsafe extern "C" fn(u32, u32, i32, *mut i32, *mut i32, *mut u32, *mut c_char) =
+        symbol(host, c"glGetActiveAttrib")?;
+    let get_location: unsafe extern "C" fn(u32, *const c_char) -> i32 =
+        symbol(host, c"glGetAttribLocation")?;
+    let buf_len = (max_len.max(1) as usize).min(1024);
+    let mut name = vec![0u8; buf_len];
+    let mut mask = 0u16;
+    for index in 0..count as u32 {
+        let (mut length, mut size, mut kind) = (0, 0, 0);
+        unsafe {
+            get_active(
+                program,
+                index,
+                buf_len as i32,
+                &mut length,
+                &mut size,
+                &mut kind,
+                name.as_mut_ptr().cast(),
+            );
+        }
+        if length <= 0 {
+            continue;
+        }
+        let end = (length as usize).min(buf_len - 1);
+        name[end] = 0;
+        let location = unsafe { get_location(program, name.as_ptr().cast()) };
+        if location < 0 {
+            continue;
+        }
+        let slots = match kind {
+            0x8b5a => 2, // GL_FLOAT_MAT2
+            0x8b5b => 3, // GL_FLOAT_MAT3
+            0x8b5c => 4, // GL_FLOAT_MAT4
+            _ => 1,
+        } * size.max(1) as u32;
+        for slot in location as u32..(location as u32).saturating_add(slots) {
+            if slot < 16 {
+                mask |= 1 << slot;
+            }
+        }
+    }
+    Ok(mask)
 }
 
 fn shader_source(memory: &Memory, count: u32, addresses: u32, lengths: u32) -> Option<Vec<u8>> {

@@ -538,6 +538,21 @@ pub(super) fn draw(
         context.reject();
         return Ok(());
     }
+    let active_mask = if programmable {
+        context.active_program_attributes(host)?
+    } else {
+        0
+    };
+    let needed_mask = if programmable {
+        context.geometry.enabled & active_mask
+    } else {
+        0
+    };
+    let skipped_mask = if programmable {
+        context.geometry.enabled & !active_mask
+    } else {
+        0
+    };
     let attributes = if programmable {
         context.geometry.attributes.len()
     } else {
@@ -547,7 +562,7 @@ pub(super) fn draw(
     let mut available = MAX_TRANSFER;
     for index in 0..attributes {
         let array = if programmable {
-            if context.geometry.enabled & (1 << index) == 0 {
+            if needed_mask & (1 << index) == 0 {
                 continue;
             }
             context.geometry.attributes[index]
@@ -648,7 +663,14 @@ pub(super) fn draw(
             TEXTURE0 + context.client_texture as u32
         );
     }
-    if let Some((count, format, bytes)) = indices {
+    if skipped_mask != 0 {
+        for index in 0..context.geometry.attributes.len() {
+            if skipped_mask & (1 << index) != 0 {
+                set_array_enabled(host, index as u32, false, true)?;
+            }
+        }
+    }
+    let draw_result = if let Some((count, format, bytes)) = indices {
         gl!(
             host,
             c"glDrawElements",
@@ -658,6 +680,7 @@ pub(super) fn draw(
             format,
             bytes.as_ptr().cast()
         );
+        Ok(())
     } else {
         gl!(
             host,
@@ -667,6 +690,14 @@ pub(super) fn draw(
             0,
             vertices as i32
         );
+        Ok(())
+    };
+    if skipped_mask != 0 {
+        for index in 0..context.geometry.attributes.len() {
+            if skipped_mask & (1 << index) != 0 {
+                set_array_enabled(host, index as u32, true, true)?;
+            }
+        }
     }
-    Ok(())
+    draw_result
 }
