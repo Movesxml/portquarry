@@ -990,7 +990,7 @@ impl Cpu {
             self.st.r[15] = next;
             self.in_it = false;
             left -= retired;
-            if left == 0 || next == until || self.stop_requested.load(Relaxed) {
+            if left == 0 || next == until || self.st.it != 0 || self.stop_requested.load(Relaxed) {
                 break;
             }
 

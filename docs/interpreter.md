@@ -45,6 +45,8 @@ PQ_ANDROID_JIT=0 make android-apk # Interpreter-only comparison build
 
 Android arm64 builds compile frequently executed blocks of guest ARM and Thumb integer and memory instructions to AArch64 by default. The interpreter handles system calls, unsupported instructions, memory faults, and breakpoints. Each block retires at most 16 guest instructions. Generated code is writable during compilation and read-only while executing.
 
+The JIT can group Thumb IT instructions with scalar loads and stores when every instruction in the group uses the same condition. A false condition skips the memory accesses entirely. If a memory check fails, the interpreter resumes at that access with the remaining IT mask. This keeps earlier writes intact and avoids repeating them. Sonic 1 uses this pattern to skip transparent pixels and copy colors from a palette.
+
 Physical iPhone and iPad builds include the same backend. For optional JIT, install PortQuarry as a standalone app with development signing that grants `get-task-allow`, and enable Developer Mode. [iOS installation guide](ios-sideload.md)
 
 - On devices that support debugger-only JIT, launch under Xcode or LLDB or use StikDebug without a script. PortQuarry also recognizes a debugger that has already detached.
