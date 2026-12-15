@@ -1,6 +1,6 @@
 # TODO
 
-Updated for 0.6.9 (2026-12-15).
+Updated for 0.6.10 (2026-12-15).
 
 ## Open issues (2026-12-15)
 
@@ -9,7 +9,7 @@ No pull request is open. Eight issues are.
 To work on:
 
 - [ ] [#92](https://github.com/atomsprout/portquarry/issues/92) and [#81](https://github.com/atomsprout/portquarry/issues/81): no network for the guest when PortQuarry runs inside LiveContainer. The reporter of #81 said on 2026-12-13 that #92 is the same problem: without the local network permission the guest cannot reach the internet. Both reports have replies. LiveContainer verification is still pending.
-- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Sonic 1 still falls short of 60 fps on a Pixel 10 Pro after the 0.6.9 improvement. Retest the original com.sega.sonic1 build. The Flappy Bird half was fixed in 0.5.36.
+- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Retest the original `com.sega.sonic1` build and other devices with 0.6.10. The Flappy Bird half was fixed in 0.5.36.
 - [ ] [#91](https://github.com/atomsprout/portquarry/issues/91): virtual jailbreak (root mode, file browser, tweaks, .deb). Not started; see "Planned: virtual jailbreak".
 
 Waiting on reporters:
@@ -37,6 +37,10 @@ Waiting on reporters:
 
 - [x] [#97](https://github.com/atomsprout/portquarry/pull/97) fixes the green screen and terrain seams in Minecraft PE 0.14.1. Thanks to dreampiggy.
 - [x] Reduce repeated captures of the empty UIKit layer over Sonic 1. See the Pixel 10 Pro results in `docs/compatibility.md`.
+
+## Done in 0.6.10
+
+- [x] The JIT handles conditional Thumb loads and stores in Sonic 1’s palette loop. Sonic 1 international 2.0.0 ran at 59.95 fps over a minute on a Pixel 10 Pro.
 
 ## Next release
 

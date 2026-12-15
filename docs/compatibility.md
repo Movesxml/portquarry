@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.6.10
+
+**Sonic 1 with JIT ([#66](https://github.com/atomsprout/portquarry/issues/66)).** The ARM64 JIT now compiles conditional Thumb memory accesses in the palette lookup loop. On a Pixel 10 Pro running Android 17, Sonic 1 international 2.0.0 reached 60.00 and 59.95 fps in two Green Hill demo runs. The same 20-second window starting seven seconds after the first level screenshot measured 49.95 fps on 0.6.9.
+
+In a separate 60-second sample with a short move, jumps and time standing still, the Android view received 3,597 distinct pictures (59.95 fps). Frame intervals reached 22 ms at the 95th percentile and 29 ms at most. The level timer advanced from 0:10 to 1:10. These measurements exclude level restarts and count updates to the view, not physical screen refreshes. The original `com.sega.sonic1` build and other devices still need testing.
+
 ## PortQuarry 0.6.9
 
 - **Minecraft PE 0.14.1** now renders the world without the green screen or terrain seams reported in [#97](https://github.com/atomsprout/portquarry/pull/97). OpenGL ES 2 draws use only the attributes read by the current program. The runtime also handles shader precision queries and shared GL state calls. Thanks to dreampiggy for the fix and the 0.14.1 checks.

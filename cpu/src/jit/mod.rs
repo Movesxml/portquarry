@@ -68,7 +68,7 @@ struct Profile {
     last_report: u64,
 }
 
-/// Include only a sequence of infallible instructions with the same condition. A single host
+/// Include only supported instructions with the same condition. A single host
 /// branch can skip the whole sequence, and reaching any marked instruction stays interpreted.
 fn include_uniform_it(
     mem: &mut Memory,
@@ -103,7 +103,7 @@ fn include_uniform_it(
         let arm = emit::uniform_it_arm(specialize(Cpu::decode_at(mem, pc, true, word).ok()?))?;
         *slot = (pc, arm);
         pc = pc.checked_add(u32::from(arm.len))?;
-        it = (it & 0xe0) | ((it << 1) & 0x1f);
+        it = crate::fast::advance_it(it);
     }
     ops.push((start, instruction));
     ops.extend_from_slice(&group[..arms]);

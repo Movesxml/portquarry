@@ -1070,16 +1070,108 @@ fn native_uniform_it_alu_matches_objc_search_paths() {
 }
 
 #[test]
-fn native_uniform_it_excludes_faults_and_mixed_predicates() {
+fn native_uniform_it_excludes_pc_loads_and_mixed_predicates() {
     for bytes in [
         thumb(&[0x4288, 0xbf14, 0x2203, 0x2204, 0xdf00]), // ITE NE
-        thumb(&[0x4288, 0xbf1c, 0x681a, 0x2204, 0xdf00]), // ITT NE with LDR
+        thumb(&[0x4288, 0xbf1c, 0xf8d3, 0xf000, 0x2204, 0xdf00]), // LDR PC
     ] {
         let mut cpu = machine(&bytes, true);
         let mut jit = super::Jit::default();
         let epoch = cpu.mem.code_epoch();
         assert_eq!(jit.compile(&mut cpu.mem, CODE, true, epoch, None, false), None);
     }
+}
+
+#[test]
+fn single_it_load_can_exit_before_access_or_skip_an_unmapped_address() {
+    // CMP r0,#0 / IT EQ / LDREQ r2,[r3] / MOV r2,r1 / SVC
+    let mut cpu = machine(&thumb(&[0x2800, 0xbf08, 0x681a, 0x460a, 0xdf00]), true);
+    let (mut jit, epoch, block) = compile_test_block(&mut cpu);
+    cpu.st.r[15] = CODE;
+    cpu.st.r[0] = 1;
+    cpu.st.r[1] = 7;
+    assert_eq!(
+        jit.execute(&cpu.mem, &mut cpu.st, NO_STOP_ADDRESS, 4, epoch, block),
+        Some((CODE + 8, 4))
+    );
+    assert_eq!((cpu.st.r[2], cpu.st.it), (7, 0));
+    cpu.st.r[0] = 0;
+    assert_eq!(
+        jit.execute(&cpu.mem, &mut cpu.st, NO_STOP_ADDRESS, 4, epoch, block),
+        Some((CODE + 4, 2))
+    );
+    assert_eq!((cpu.st.it, cpu.st.z), (0x08, true));
+}
+
+#[test]
+fn thumb_it_memory_skips_false_predicates_and_resumes_at_either_access() {
+    // CMP r0,#0 / ITT NE / LDRNE r2,[r3] / STRNE r2,[r4] / SVC
+    let mut cpu = machine(&thumb(&[0x2800, 0xbf1c, 0x681a, 0x6022, 0xdf00]), true);
+    warm(&mut cpu, 5); // Both addresses are unmapped, but neither is touched.
+    assert!(cpu.mem.map(DATA, 2 * PAGE, (PROT_R | PROT_W) as u32));
+    let cross = DATA + PAGE as u32 - 2;
+    cpu.mem.write32(cross, 0x12345678).unwrap();
+    cpu.st.r[0] = 1;
+    cpu.st.r[3] = cross;
+    cpu.st.r[4] = DATA;
+    assert_eq!(run_from_entry(&mut cpu, 64, NO_STOP_ADDRESS), (Stop::Svc, 5));
+    assert_eq!(cpu.mem.read32(DATA).unwrap(), 0x12345678);
+    assert_eq!(cpu.st.it, 0);
+    cpu.st.r[3] = DATA;
+    cpu.st.r[4] = 0;
+    cpu.st.r[2] = 0;
+    assert_eq!(run_from_entry(&mut cpu, 64, NO_STOP_ADDRESS), (Stop::Fault, 3));
+    assert_eq!((cpu.st.r[2], cpu.st.r[15], cpu.st.it), (0x12345678, CODE + 6, 0x18));
+    assert_eq!(cpu.last_fault.access, ACCESS_WRITE);
+    cpu.st.it = 0;
+    cpu.st.r[3] = 0;
+    assert_eq!(run_from_entry(&mut cpu, 64, NO_STOP_ADDRESS), (Stop::Fault, 2));
+    assert_eq!((cpu.st.r[15], cpu.st.it, cpu.last_fault.access), (CODE + 4, 0x1c, ACCESS_READ));
+}
+
+#[test]
+fn thumb_it_palette_lookup_compiles_both_halfword_accesses() {
+    // LDRB r3,[r4,#1] / CMP r3,#0 / ITT NE / LDRH r2,[r5,r3,LSL #1] / STRH r2,[r8,#2]
+    let code = thumb(&[0x7863, 0x2b00, 0xbf1c, 0xf835, 0x2013, 0xf8a8, 0x2002, 0xdf00]);
+    let mut cpu = machine(&code, true);
+    assert!(cpu.mem.map(DATA, PAGE, (PROT_R | PROT_W) as u32));
+    cpu.st.r[4] = DATA;
+    cpu.st.r[5] = DATA + 16;
+    cpu.st.r[8] = DATA + 1024;
+    let (mut jit, epoch, block) = compile_test_block(&mut cpu);
+    for index in [0, 255, 1, 0] {
+        cpu.st.r[15] = CODE;
+        cpu.mem.write8(DATA + 1, index).unwrap();
+        cpu.mem.write16(DATA + 16 + 2 * u32::from(index), 0xf807).unwrap();
+        cpu.mem.write16(DATA + 1026, 0xabcd).unwrap();
+        assert_eq!(
+            jit.execute(&cpu.mem, &mut cpu.st, NO_STOP_ADDRESS, 5, epoch, block),
+            Some((CODE + 14, 5))
+        );
+        assert_eq!(cpu.st.z, index == 0);
+        assert_eq!(cpu.mem.read16(DATA + 1026).unwrap(), if index == 0 { 0xabcd } else { 0xf807 });
+    }
+}
+
+#[test]
+fn thumb_it_guard_preserves_prior_store_and_writeback() {
+    // CMP r0,#0 / ITT NE / STRNE r2,[r3],#4 / LDRNE r1,[r4] / SVC
+    let mut cpu = machine(&thumb(&[0x2800, 0xbf1c, 0xf843, 0x2b04, 0x6821, 0xdf00]), true);
+    assert!(cpu.mem.map(DATA, PAGE, (PROT_R | PROT_W) as u32));
+    let (mut jit, epoch, block) = compile_test_block(&mut cpu);
+    cpu.st.r[15] = CODE;
+    cpu.st.r[0] = 1;
+    cpu.st.r[2] = 42;
+    cpu.st.r[3] = DATA;
+    assert_eq!(
+        jit.execute(&cpu.mem, &mut cpu.st, NO_STOP_ADDRESS, 64, epoch, block),
+        Some((CODE + 8, 3))
+    );
+    assert_eq!((cpu.st.it, cpu.st.z), (0x18, false));
+    cpu.st.r[15] = CODE + 8;
+    cpu.st.r[4] = DATA;
+    assert_eq!(cpu.run(64, NO_STOP_ADDRESS), Stop::Svc);
+    assert_eq!((cpu.st.r[1], cpu.st.r[3], cpu.st.it), (42, DATA + 4, 0));
 }
 
 #[test]
@@ -1449,7 +1541,6 @@ fn native_single_it_exposes_interior_stop_budget_and_breakpoint() {
 fn native_single_it_keeps_existing_block_size_and_arm_guards() {
     for code in [
         thumb(&[0xbf08, 0x2107, 0xdf00]), // only IT and one infallible instruction
-        thumb(&[0x2800, 0xbf08, 0x681a, 0x460a, 0xdf00]), // faultable LDR arm
         thumb(&[0x2800, 0xbf08, 0x2903, 0x460a, 0xdf00]), // explicit flag-writing CMP arm
     ] {
         let mut cpu = machine(&code, true);

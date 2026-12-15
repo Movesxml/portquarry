@@ -139,6 +139,9 @@ pub(super) fn uniform_it_arm(mut i: Inst) -> Option<Inst> {
             _ => i.op,
         };
     }
+    if matches!(i.op, Load | Store | LoadWord | StoreWord) {
+        return memory_access(&i).map(|_| i);
+    }
     (matches!(
         i.op,
         Nop | Adr | MovReg | MovImm | Movw | Movt | AddReg | AddImm | SubImm | Dp
@@ -181,6 +184,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
     let mut recent = None;
     let mut pending = PendingFlags::default();
     let mut uniform_it_end = None;
+    let mut it = 0u8;
     let mut float_masks_loaded = false;
     let final_flags = ops
         .iter()
@@ -199,6 +203,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             let skip = skip_predicated(&mut code, condition, native);
             let arms = 4 - (i.imm & 15).trailing_zeros() as usize;
             uniform_it_end = Some((index + arms, skip));
+            it = i.imm as u8;
             continue;
         }
         debug_assert!(supports(&i));
@@ -335,7 +340,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
                 pending.store(&mut code);
                 return_indirect(&mut code, LEFT, index as u32 + 1);
                 // Keep guest Thumb state unchanged on the unretired access.
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::LoadWord | Op::StoreWord | Op::Load | Op::Store => {
                 let (kind, size) = memory_access(&i).expect("validated memory instruction");
@@ -376,14 +381,14 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
                         recent = None;
                     }
                 }
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::Ldrd | Op::Strd => {
                 let (cross_page, slow_page) = emit_dual(&mut code, &i, pc, thumb, recent);
                 if i.op == Op::Ldrd || i.f & F_WBACK != 0 && recent == Some(i.rn) {
                     recent = None;
                 }
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::Ldm | Op::Stm => {
                 let (cross_page, slow_page) = emit_multiple(&mut code, &i, recent);
@@ -394,12 +399,12 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
                     return_indirect(&mut code, LEFT, index as u32 + 1);
                 }
                 recent = None;
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::Simd => {
                 let (cross_page, slow_page) = emit_structure(&mut code, i.imm, recent);
                 recent = None;
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::NeonFloat => {
                 if !float_masks_loaded {
@@ -411,7 +416,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             Op::NeonLogic => emit_neon_logic(&mut code, &i),
             Op::VfpMemory => {
                 let (cross_page, slow_page) = emit_vfp_memory(&mut code, &i, recent);
-                exits.push((pc, index as u32, cross_page, slow_page, pending));
+                exits.push((pc, index as u32, cross_page, slow_page, pending, it));
             }
             Op::VfpFlags => {
                 pending.replace_native(&mut code, NZCV);
@@ -436,6 +441,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             recent = None;
             uniform_it_end = None;
         }
+        it = crate::fast::advance_it(it);
         // Later guards cannot observe an intermediate flag state once the final flag write
         // has run. Store it here once instead of emitting it into each subsequent exit stub.
         if final_flags == Some(index) {
@@ -447,13 +453,19 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
         pending.store(&mut code);
         return_to_host(&mut code, end_pc, ops.len() as u32);
     }
-    for (pc, count, cross_page, slow_page, pending) in exits {
+    for (pc, count, cross_page, slow_page, pending, it) in exits {
         let exit = code.len();
         if let Some(cross_page) = cross_page {
             fix_forward_branch(&mut code, cross_page, exit);
         }
         fix_forward_branch(&mut code, slow_page, exit);
         pending.store(&mut code);
+        if it != 0 {
+            // Resume at the guarded access with the IT mask for this arm.
+            // Earlier arms have committed and must not be executed twice.
+            mov32(&mut code, LEFT, u32::from(it));
+            store_flag_register(&mut code, offset_of!(State, it), LEFT);
+        }
         return_to_host(&mut code, pc, count);
     }
     code
