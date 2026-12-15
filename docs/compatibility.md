@@ -1,5 +1,14 @@
 # Compatibility
 
+## PortQuarry 0.6.9
+
+- **Minecraft PE 0.14.1** now renders the world without the green screen or terrain seams reported in [#97](https://github.com/atomsprout/portquarry/pull/97). OpenGL ES 2 draws use only the attributes read by the current program. The runtime also handles shader precision queries and shared GL state calls. Thanks to dreampiggy for the fix and the 0.14.1 checks.
+- **Sonic 1** advances one tick per frame. When its UIKit layer is transparent, PortQuarry waits up to 66 ms before checking it again. Input requests a fresh check and visible overlays still update every pass. This applies to `com.sega.sonic1` and `com.sega.sonic1international`.
+
+On a Pixel 10 Pro with Android 17 and JIT, the Green Hill demo in Sonic 1 international 2.0.0 showed 44.5 fps on 0.6.8 and 49.8 fps on 0.6.9 in back-to-back 20-second samples starting at 0:07. An earlier 0.6.8 run reached 48.6 fps. The measurement counts distinct pictures sent to the Android view. The game clock still trails real time, so [#66](https://github.com/atomsprout/portquarry/issues/66) remains open. The other bundle identifier still needs a device test.
+
+The release checks included `make test`, Where’s My Water? Free 1.0.2 with and without host audio, and a Mac survey of 100 packages. After retesting the differences with native graphics and audio, 69 kept drawing, 29 showed a still picture, one was blank and one was iPad-only. The survey checks launch and animation. It does not establish playability.
+
 ## PortQuarry 0.6.8
 
 - **Settings > General > About opens:** it waited forever for configd's `Plugin:InterfaceNamer` key, which iOS publishes once its network interfaces are named. The store now has it from the start.
