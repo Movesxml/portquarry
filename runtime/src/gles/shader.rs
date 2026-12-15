@@ -1,7 +1,10 @@
 use super::{symbol, words, Context, Host, Operation as Hook};
 use pqcpu::mem::Memory;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_char;
 use std::io;
+use std::rc::Rc;
 
 const MAX_SHADER_BYTES: usize = 256 * 1024;
 
@@ -121,15 +124,16 @@ pub(super) fn call(
         }
         Attach => gl!(host, c"glAttachShader", (u32, u32), a, b),
         Link => {
-            context.program_attributes.remove(&a);
+            context.programs.invalidate(a);
             gl!(host, c"glLinkProgram", (u32), a);
         }
         Use => {
-            context.current_program = a;
-            gl!(host, c"glUseProgram", (u32), a);
+            let bind = symbol(host, c"glUseProgram")?;
+            let get = symbol(host, c"glGetIntegerv")?;
+            context.programs.bind(a, bind, get);
         }
         DeleteProgram => {
-            context.program_attributes.remove(&a);
+            context.programs.invalidate(a);
             gl!(host, c"glDeleteProgram", (u32), a);
         }
         DeleteShader => gl!(host, c"glDeleteShader", (u32), a),
@@ -385,6 +389,76 @@ pub(super) fn call(
         }
     }
     Ok(0)
+}
+
+// Bindings belong to a context. Linked program objects belong to its sharegroup.
+#[derive(Default)]
+pub(super) struct Programs {
+    current: u32,
+    masks: Rc<RefCell<HashMap<u32, u16>>>,
+}
+
+impl Programs {
+    pub(super) fn shared(&self) -> Self {
+        Self { current: 0, masks: Rc::clone(&self.masks) }
+    }
+
+    fn bind(&mut self, program: u32, bind: unsafe extern "C" fn(u32), get: unsafe extern "C" fn(u32, *mut i32)) {
+        // A rejected bind leaves the old program active. Preserve the guest's GL error.
+        let mut current = 0;
+        unsafe {
+            bind(program);
+            get(0x8b8d, &mut current); // GL_CURRENT_PROGRAM
+        }
+        self.current = current as u32;
+    }
+
+    fn invalidate(&self, program: u32) {
+        self.masks.borrow_mut().remove(&program);
+    }
+
+    pub(super) fn attributes(&self, query: impl FnOnce(u32) -> io::Result<u16>) -> io::Result<u16> {
+        if self.current == 0 {
+            return Ok(0);
+        }
+        if let Some(&mask) = self.masks.borrow().get(&self.current) {
+            return Ok(mask);
+        }
+        let mask = query(self.current)?;
+        self.masks.borrow_mut().insert(self.current, mask);
+        Ok(mask)
+    }
+}
+
+#[cfg(test)]
+mod program_tests {
+    use super::Programs;
+
+    #[test]
+    fn rejected_bind_keeps_host_program() {
+        unsafe extern "C" fn reject(_: u32) {}
+        unsafe extern "C" fn get(token: u32, out: *mut i32) {
+            if token == 0x8b8d {
+                unsafe { *out = 7 };
+            }
+        }
+        let mut programs = Programs::default();
+        programs.bind(99, reject, get);
+        assert_eq!(programs.attributes(|id| Ok(id as u16)).unwrap(), 7);
+    }
+
+    #[test]
+    fn relink_invalidates_shared_masks_but_bindings_are_local() {
+        let first = Programs { current: 7, ..Programs::default() };
+        assert_eq!(first.attributes(|_| Ok(3)).unwrap(), 3);
+        let mut second = first.shared();
+        assert_eq!(second.attributes(|_| unreachable!()).unwrap(), 0);
+        second.current = 7;
+        assert_eq!(second.attributes(|_| unreachable!()).unwrap(), 3);
+        second.invalidate(7);
+        assert_eq!(first.attributes(|_| Ok(12)).unwrap(), 12);
+        assert_eq!(second.attributes(|_| unreachable!()).unwrap(), 12);
+    }
 }
 
 pub(super) fn query_active_attributes(host: &Host, program: u32) -> io::Result<u16> {
