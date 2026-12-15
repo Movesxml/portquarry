@@ -114,6 +114,8 @@ enum Operation {
     TextureParameter,
     TextureEnvironment,
     UploadTexture,
+    CopyTexture,
+    CopySubTexture,
     CompressedTexture,
     UpdateTexture,
     PixelStore,
@@ -184,6 +186,8 @@ const HOOKS: &[(u32, Operation)] = &[
     (0x36a610a8, Operation::TextureParameter),
     (0x36a60f90, Operation::TextureEnvironment),
     (0x36a61010, Operation::UploadTexture),
+    (0x36a60294, Operation::CopyTexture),
+    (0x36a602d0, Operation::CopySubTexture),
     (0x36a613cc, Operation::CompressedTexture),
     (0x36a61128, Operation::UpdateTexture),
     (0x36a60ca0, Operation::PixelStore),
@@ -244,6 +248,7 @@ type ContextHandle = *mut c_void;
 
 #[derive(Default)]
 pub(crate) struct Gles {
+    super_hexagon: bool,
     hosts: [Option<Host>; 2],
     active_host: Option<usize>,
     strings: [[u32; 5]; 2],
@@ -299,6 +304,12 @@ struct Array {
 }
 
 impl Gles {
+    pub(crate) fn new(super_hexagon: bool) -> Self {
+        let mut gl = Self::default();
+        gl.super_hexagon = super_hexagon;
+        gl
+    }
+
     pub(crate) fn install(cpu: &mut Cpu) {
         for &(address, _) in HOOKS
             .iter()
@@ -664,6 +675,12 @@ impl Gles {
                     } else {
                         0
                     }
+                } else if self.super_hexagon && matches!(operation, Operation::BindFramebuffer)
+                    && receiver == FRAMEBUFFER && parts[1] == 0 && context.drawable.is_some()
+                {
+                    // AIR selects framebuffer zero to draw to the screen. Keep the
+                    // attached EAGL framebuffer instead of the host's empty surface.
+                    0
                 } else if matches!(operation, Operation::String) {
                     let index = match receiver {
                         0x1f00..=0x1f03 => (receiver - 0x1f00) as usize,
@@ -1360,6 +1377,45 @@ impl Context {
                 memory,
                 matches!(operation, UpdateTexture),
             )?,
+            CopyTexture | CopySubTexture => {
+                let Some(args) = words::<4>(memory, stack) else {
+                    return Ok(self.reject());
+                };
+                if !self.supports_texture_image_target(a) {
+                    return Ok(self.reject());
+                }
+                if matches!(operation, CopySubTexture) {
+                    let [x, y, width, height] = args;
+                    if width > 4096 || height > 4096 {
+                        return Ok(self.reject());
+                    }
+                    gl!(
+                        host, c"glCopyTexSubImage2D",
+                        (u32, i32, i32, i32, i32, i32, i32, i32),
+                        a, b as i32, c as i32, d as i32, x as i32, y as i32,
+                        width as i32, height as i32
+                    );
+                } else {
+                    let [y, width, height, border] = args;
+                    if width > 4096 || height > 4096 || border != 0 {
+                        return Ok(self.reject());
+                    }
+                    // Only change the sampling policy if the driver defined an image.
+                    let pending = gl!(host, c"glGetError", () -> u32);
+                    gl!(
+                        host, c"glCopyTexImage2D",
+                        (u32, i32, u32, i32, i32, i32, i32, i32),
+                        a, b as i32, c, d as i32, y as i32, width as i32, height as i32, 0
+                    );
+                    let error = gl!(host, c"glGetError", () -> u32);
+                    if self.error == 0 {
+                        self.error = if pending != 0 { pending } else { error };
+                    }
+                    if error == 0 && width != 0 && height != 0 {
+                        self.sampling.image(host, a, b)?;
+                    }
+                }
+            }
             CompressedTexture => self.upload_compressed(host, parts, stack, memory)?,
             PixelStore => {
                 if !matches!(a, 0x0d05 | 0x0cf5) || !matches!(b, 1 | 2 | 4 | 8) {
@@ -1471,6 +1527,8 @@ impl Context {
                     | 0x0d38
                     | 0x8069
                     | 0x84e0..=0x84e2
+                    | 0x84e8 // GL_MAX_RENDERBUFFER_SIZE
+                    | 0x851c // GL_MAX_CUBE_MAP_TEXTURE_SIZE
                     | 0x8894
                     | 0x8895
                     | 0x8869
@@ -1921,4 +1979,63 @@ mod drawable_pixel_tests {
             assert!(frame.argb.iter().all(|pixel| pixel >> 24 == 255));
         }
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+#[ignore = "requires a native OpenGL context"]
+fn copy_texture_from_framebuffer() -> io::Result<()> {
+    use Operation::*;
+    const TEX: u32 = 0x0de1;
+    const COLOR: u32 = 0x8ce0;
+    const SP: u32 = 0x1000;
+    const OUT: u32 = 0x1100;
+    for api in [1, 2] {
+        let mut gl = Gles::default();
+        let mut cpu = Cpu::new();
+        let mut vm = Vm::default();
+        assert!(cpu.mem.map(SP, 4096, 3));
+        cpu.st.r[15] = 0x36a63234;
+        cpu.st.r[0] = 1;
+        cpu.st.r[2] = api;
+        assert_eq!(gl.invoke(&mut cpu, &mut vm, 1)?, Some(1));
+        cpu.st.r[15] = 0x36a63ac8;
+        cpu.st.r[2] = 1;
+        assert_eq!(gl.invoke(&mut cpu, &mut vm, 1)?, Some(1));
+        let context = gl.contexts.get_mut(&1).unwrap();
+        let host = gl.hosts[context.host_index].as_ref().unwrap();
+        let mut call = |op, args, stack: &[u32]| -> io::Result<u32> {
+            for (i, &value) in stack.iter().enumerate() {
+                cpu.mem.write32(SP + 4 * i as u32, value).unwrap();
+            }
+            let result = context.call(host, op, args, SP, &mut cpu.mem, &mut vm)?;
+            Ok(if args[1] == OUT { cpu.mem.read32(OUT).unwrap() } else { result })
+        };
+        assert!(call(Integer, [0x84e8, OUT, 0, 0], &[])? > 0);
+        if api == 2 {
+            assert!(call(Integer, [0x851c, OUT, 0, 0], &[])? > 0);
+        }
+        let fb = call(GenFramebuffers, [1, OUT, 0, 0], &[])?;
+        call(BindFramebuffer, [FRAMEBUFFER, fb, 0, 0], &[])?;
+        let rb = call(GenRenderbuffers, [1, OUT, 0, 0], &[])?;
+        call(BindRenderbuffer, [RENDERBUFFER, rb, 0, 0], &[])?;
+        call(RenderbufferStorage, [RENDERBUFFER, 0x8058, 3, 2], &[])?;
+        call(ConnectRenderbuffer, [FRAMEBUFFER, COLOR, RENDERBUFFER, rb], &[])?;
+        let tex = call(GenTextures, [1, OUT, 0, 0], &[])?;
+        call(BindTexture, [TEX, tex, 0, 0], &[])?;
+        let one = 1f32.to_bits();
+        call(ClearColor, [one, 0, 0, one], &[])?;
+        call(Clear, [0x4000, 0, 0, 0], &[])?;
+        call(CopyTexture, [TEX, 0, RGBA, 1], &[1, 2, 1, 0])?;
+        call(ClearColor, [0, one, 0, one], &[])?;
+        call(Clear, [0x4000, 0, 0, 0], &[])?;
+        call(CopySubTexture, [TEX, 0, 1, 0], &[2, 1, 1, 1])?;
+        call(ConnectTexture, [FRAMEBUFFER, COLOR, TEX, tex], &[0])?;
+        call(ReadPixels, [0, 0, 2, 1], &[RGBA, UNSIGNED_BYTE, OUT])?;
+        assert_eq!(call(Error, [0; 4], &[])?, 0);
+        call(CopyTexture, [TEX, 0, RGBA, 0], &[0, 2, 1, 1])?;
+        assert_eq!(call(Error, [0; 4], &[])?, INVALID_OPERATION);
+        assert_eq!(words::<2>(&cpu.mem, OUT), Some([0xff0000ff, 0xff00ff00]));
+    }
+    Ok(())
 }

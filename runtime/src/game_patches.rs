@@ -5,6 +5,28 @@ use pqcpu::mem::{Memory, PAGE_SIZE};
 
 const RIO_BUNDLE: &str = "com.rovio.angrybirdsrio";
 
+const HEXAGON_BUNDLE: &str = "com.distractionware.superhexagon";
+const PENDING_ROTATION: u32 = 0x495414;
+// Super Hexagon 1.3 ARMv7, from the null check through the calls to
+// pendingOrientation and setOrientation:. Include both PC-relative selector loads.
+const ROTATION_CALLS: [u32; 13] = [
+    0xe3500000, 0x0a00000a, 0xe304138c, 0xe1a00004, 0xe340104b, 0xe79f1001, 0xeb10ae9d,
+    0xe3041378, 0xe1a02000, 0xe340104b, 0xe1a00004, 0xe79f1001, 0xeb10ae97,
+];
+
+/// UIKit already rotated the window. Taking AIR's no-pending-rotation branch
+/// keeps both the stage and the touch coordinates in landscape. Only enable
+/// the corresponding framebuffer workaround for this exact build.
+pub(crate) fn prepare_hexagon(identifier: Option<&str>, memory: &mut Memory) -> bool {
+    if identifier != Some(HEXAGON_BUNDLE) {
+        return false;
+    }
+    let mut code = [0; ROTATION_CALLS.len() * 4];
+    memory.read_raw(PENDING_ROTATION, &mut code)
+        && code.as_chunks::<4>().0.iter().copied().map(u32::from_le_bytes).eq(ROTATION_CALLS)
+        && memory.write_raw(PENDING_ROTATION + 4, &0xea00000au32.to_le_bytes())
+}
+
 pub(crate) fn apply(identifier: &str, memory: &mut Memory, vm: &mut Vm) {
     if identifier == RIO_BUNDLE && rio_matches(memory) {
         let Ok(address) = vm.allocate(memory, IPHONE_MODEL.len() as u32, 1) else {
@@ -63,6 +85,25 @@ mod tests {
         cpu::{Cpu, Stop},
         state_reg_write, REG_PC_INTERWORK,
     };
+
+    #[test]
+    fn hexagon_requires_the_bundle_and_the_complete_rotation_sequence() {
+        let mut cpu = Cpu::new();
+        let page = PENDING_ROTATION & !(PAGE_SIZE - 1);
+        assert!(cpu.mem.map(page, PAGE_SIZE.into(), 5));
+        let mut code = ROTATION_CALLS.map(u32::to_le_bytes);
+        assert!(cpu.mem.write_raw(PENDING_ROTATION, code.as_flattened()));
+        assert!(!prepare_hexagon(Some("other"), &mut cpu.mem));
+        assert!(cpu.mem.write_raw(PENDING_ROTATION + 48, &[0]));
+        assert!(!prepare_hexagon(Some(HEXAGON_BUNDLE), &mut cpu.mem));
+        assert_eq!(cpu.mem.read32(PENDING_ROTATION + 4).unwrap(), ROTATION_CALLS[1]);
+        assert!(cpu.mem.write_raw(PENDING_ROTATION, code.as_flattened()));
+        assert!(prepare_hexagon(Some(HEXAGON_BUNDLE), &mut cpu.mem));
+        code[1] = 0xea00000au32.to_le_bytes();
+        let mut after = [0; ROTATION_CALLS.len() * 4];
+        assert!(cpu.mem.read_raw(PENDING_ROTATION, &mut after));
+        assert_eq!(after, code.as_flattened());
+    }
 
     fn fixture() -> Cpu {
         let mut cpu = Cpu::new();

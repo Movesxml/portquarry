@@ -510,6 +510,7 @@ impl Process {
             firmware.main_executable_identifier(Path::new(OsStr::from_bytes(args[0])))
         });
         let overlay_probe = OverlayProbe::new(identifier);
+        let super_hexagon = crate::game_patches::prepare_hexagon(identifier, &mut cpu.mem);
         if let Some(identifier) = identifier {
             crate::game_patches::apply(identifier, &mut cpu.mem, &mut vm);
         }
@@ -671,7 +672,7 @@ impl Process {
             cpu,
             mach,
             files,
-            gles: Gles::default(),
+            gles: Gles::new(super_hexagon),
             untranslated_gl: {
                 let missing = crate::gles::untranslated_imports(image.imported_symbols());
                 (!missing.is_empty()).then(|| format!(

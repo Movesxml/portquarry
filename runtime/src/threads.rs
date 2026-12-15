@@ -292,6 +292,11 @@ impl Scheduler {
     }
 
     pub(crate) fn yield_to_ready_thread(&mut self, port: u32, cpu: &mut Cpu) {
+        // A pass-through breakpoint belongs to the interrupted thread. Switching now
+        // would skip the audio worker entry hook instead of the guest instruction.
+        if cpu.skip_break {
+            return;
+        }
         if let Some(index) = self.ready.iter().position(|(thread, _)| thread.port == port) {
             let (thread, context) = self.ready.remove(index).unwrap();
             self.ready.push_back((self.current, cpu.st));
@@ -1082,6 +1087,22 @@ fn thread_start(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_preemption_waits_for_a_pass_through_breakpoint() {
+        let mut cpu = Cpu::new();
+        let mut scheduler = Scheduler::new(cpu.st);
+        let first = scheduler.current;
+        let worker = Thread { id: 2, port: first.port + 1, ..first };
+        scheduler.ready.push_back((worker, cpu.st));
+        cpu.skip_break = true;
+        scheduler.yield_to_ready_thread(worker.port, &mut cpu);
+        assert_eq!(scheduler.current.id, first.id);
+        assert!(cpu.skip_break);
+        cpu.skip_break = false;
+        scheduler.yield_to_ready_thread(worker.port, &mut cpu);
+        assert_eq!(scheduler.current.id, worker.id);
+    }
 
     #[test]
     fn rwlock_releases_waiting_readers_before_the_next_writer() {
