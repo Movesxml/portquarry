@@ -1,6 +1,6 @@
 # TODO
 
-Updated for 0.6.10 (2026-12-15).
+Updated for 0.6.11 (2026-12-15).
 
 ## Open issues (2026-12-15)
 
@@ -42,6 +42,11 @@ Waiting on reporters:
 
 - [x] The JIT handles conditional Thumb loads and stores in Sonic 1’s palette loop. Sonic 1 international 2.0.0 ran at 59.95 fps over a minute on a Pixel 10 Pro.
 
+## Done in 0.6.11
+
+- [x] Super Hexagon 1.3 reaches gameplay with landscape controls and AudioQueue output on the Pixel 10 Pro.
+- [x] Translate `glCopyTexImage2D` and `glCopyTexSubImage2D` for OpenGL ES 1.1 and 2.0.
+
 ## Next release
 
 ### Audio
@@ -80,13 +85,12 @@ PortQuarry can't get root on the phone itself: apps on iOS and Android are sandb
 
 - [ ] GTA III 1.3.5: black for the first minutes. Its intro movies (95 s) are not decoded or shown; it is said to reach "Tap To Continue" after about 125 s, which we have not checked. Needs movie playback (see Audio above).
 - [ ] Infinity Blade 7630.0: no longer quits, but shows black with a pause icon.
-- [ ] Super Hexagon 1.3: no longer quits, but stays on "LOADING" without sound.
 - [ ] Sword & Sworcery EP 1.06: audio thread reads past a buffer after 20 to 60 s (fault near 0x117b8c, thread 7). Unsteady since 0.6.0.
 - [ ] Shark Dash 1.1.1: sign-in notice in some runs, black in others. Unsteady since 0.6.0.
 - [ ] Game Dev Story 1.0.0: one run in three quit with "incorrect checksum for freed object" in 0.6.1. Ran in both 0.6.2 surveys; watch it.
 - [ ] Badland 1.2 and Terraria 1.1.935 run behind an "Everyplay SDK: This build has expired" notice; check that it can be dismissed on a phone.
 - [ ] Robot Unicorn Attack: the package we have is iPad only; needs an iPhone version.
-- [ ] GL functions games import and we do not translate: `glGetShaderSource` (15 games), `glCopyTexSubImage2D` (13), `glPointSizePointerOES` (12), `glGetPointerv` (5), `glCompressedTexSubImage2D` (5), `glCopyTexImage2D` (4), and the matrix palette functions (Chaos Rings imports them; its title draws without).
+- [ ] GL functions games import and we do not translate: `glGetShaderSource` (15 games), `glPointSizePointerOES` (12), `glGetPointerv` (5), `glCompressedTexSubImage2D` (5), and the matrix palette functions (Chaos Rings imports them; its title draws without).
 - [ ] Dungeon Hunter 3 1.4.0 aborts the Mac runtime in macOS's OpenGL driver (`GLDContextRec::buildPipelineStateDescriptor` under `glDrawArrays`). Mac only.
 - [ ] Jetpack Joyride 1.3.5 never leaves its loading screen; lookups of `com.apple.itunesstored.xpc` fail. 1.4.3 runs.
 - [ ] Temple Run 1.5 and 1.6: start screen shows the gate with no title or menu; a tap starts a normal run. Not compared on a phone yet.
