@@ -1,15 +1,15 @@
 # TODO
 
-Updated for 0.6.8 (2026-12-13).
+Updated for 0.6.9 (2026-12-15).
 
-## Open issues (2026-12-13)
+## Open issues (2026-12-15)
 
 No pull request is open. Eight issues are.
 
 To work on:
 
-- [ ] [#92](https://github.com/atomsprout/portquarry/issues/92) and [#81](https://github.com/atomsprout/portquarry/issues/81): no network for the guest when PortQuarry runs inside LiveContainer. The reporter of #81 said on 2026-12-13 that #92 is the same problem: without the local network permission the guest cannot reach the internet. Likely one issue; answer #92 and link the two.
-- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Sonic 1 still runs slow at a normal frame rate. The Flappy Bird half was fixed in 0.5.36.
+- [ ] [#92](https://github.com/atomsprout/portquarry/issues/92) and [#81](https://github.com/atomsprout/portquarry/issues/81): no network for the guest when PortQuarry runs inside LiveContainer. The reporter of #81 said on 2026-12-13 that #92 is the same problem: without the local network permission the guest cannot reach the internet. Both reports have replies. LiveContainer verification is still pending.
+- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Sonic 1 still falls short of 60 fps on a Pixel 10 Pro after the 0.6.9 improvement. Retest the original com.sega.sonic1 build. The Flappy Bird half was fixed in 0.5.36.
 - [ ] [#91](https://github.com/atomsprout/portquarry/issues/91): virtual jailbreak (root mode, file browser, tweaks, .deb). Not started; see "Planned: virtual jailbreak".
 
 Waiting on reporters:
@@ -31,7 +31,12 @@ Waiting on reporters:
 ## Done in 0.6.8
 
 - [x] Settings > General > About froze, and setting the date or time by hand crashed Settings (Moves., Telegram, 2026-12-13). Guest clock offset in `runtime/src/wall_clock.rs`, timed's XPC service in `runtime/src/mach/timed.rs`.
-- Still open from the same reports: Minecraft PE 0.14.1 shows a green screen (sound plays), and a modified Fruit Ninja Classic 2.3.0 build quits while loading. Both need their IPAs.
+- A modified Fruit Ninja Classic 2.3.0 build quits while loading. Still need its IPA.
+
+## Done in 0.6.9
+
+- [x] [#97](https://github.com/atomsprout/portquarry/pull/97) fixes the green screen and terrain seams in Minecraft PE 0.14.1. Thanks to dreampiggy.
+- [x] Reduce repeated captures of the empty UIKit layer over Sonic 1. See the Pixel 10 Pro results in `docs/compatibility.md`.
 
 ## Next release
 
