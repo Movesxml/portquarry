@@ -42,6 +42,8 @@ const PACKET_DESCRIPTION: u32 = 16;
 const NEW_OUTPUT: u32 = 0x376cfa84;
 const HOOKS: &[(u32, Call, &[u8])] = &[
     (NEW_OUTPUT, Call::NewOutput, b"NewOutput"),
+    (0x376dc8bc, Call::NewInput, b"NewInput"),
+    (0x3772dc14, Call::GetParameter, b"GetParameter"),
     (
         0x376d0840,
         Call::AddPropertyListener,
@@ -83,6 +85,8 @@ const HOOKS: &[(u32, Call, &[u8])] = &[
 
 #[derive(Clone, Copy)]
 enum Call {
+    NewInput,
+    GetParameter,
     NewOutput,
     AddPropertyListener,
     AllocateBuffer,
@@ -399,6 +403,13 @@ impl AudioQueues {
         let [id, second, third, fourth, ..] = cpu.st.r;
         let stack = cpu.st.r[13];
         let memory = &mut cpu.mem;
+        // Some playback engines link the recording API as well. Never pass a
+        // guest recording queue to the host playback hooks or open a microphone.
+        if matches!(call, Call::NewInput) {
+            let output = read_word(memory, stack.wrapping_add(8))?;
+            write_word(memory, output, 0)?;
+            return Err(-66680); // kAudioQueueErr_InvalidDevice
+        }
         if matches!(call, Call::NewOutput) {
             if self.queues.len() >= MAX_QUEUES || second == 0 {
                 return Err(BAD_PARAMETER);
@@ -459,7 +470,7 @@ impl AudioQueues {
             }
         }
         match call {
-            Call::NewOutput => unreachable!(),
+            Call::NewInput | Call::NewOutput => unreachable!(),
             Call::SetOfflineRenderFormat => {
                 if second == 0 {
                     queue.offline = None;
@@ -582,6 +593,13 @@ impl AudioQueues {
             Call::Pause => status(unsafe { AudioQueuePause(queue.host) }),
             Call::Reset => status(unsafe { AudioQueueReset(queue.host) }),
             Call::Flush => status(unsafe { AudioQueueFlush(queue.host) }),
+            Call::GetParameter => {
+                // Muting the host must not change the volume the guest set.
+                if second != VOLUME {
+                    return Err(-66682); // kAudioQueueErr_InvalidParameter
+                }
+                write_word(memory, third, queue.volume.to_bits())
+            }
             Call::SetParameter => {
                 let value = f32::from_bits(third);
                 if !value.is_finite() {
@@ -703,7 +721,21 @@ fn supports_imports<'a>(symbols: impl Iterator<Item = &'a [u8]>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::supports_imports;
+    use super::*;
+
+    #[test]
+    fn recording_is_unavailable_and_never_returns_a_playback_handle() {
+        assert!(!supports_imports([b"_AudioQueueNewInput".as_slice()].into_iter()));
+        let mut cpu = Cpu::new();
+        let mut queues = AudioQueues::install(&mut cpu, false);
+        assert!(cpu.mem.map(0x1000, PAGE_SIZE.into(), 3));
+        cpu.st.r[13] = 0x1000;
+        write_word(&mut cpu.mem, 0x1008, 0x1010).unwrap();
+        write_word(&mut cpu.mem, 0x1010, 123).unwrap();
+        assert_eq!(queues.call(Call::NewInput, &mut cpu, &mut Vm::default()), Err(-66680));
+        assert_eq!(read_word(&mut cpu.mem, 0x1010), Ok(0));
+        assert!(queues.queues.is_empty());
+    }
 
     #[test]
     fn routes_only_supported_output_queue_imports() {
@@ -717,7 +749,9 @@ mod tests {
         // FMOD decodes compressed streams with offline rendering.
         symbols.extend([b"_AudioQueueOfflineRender".as_slice(), b"_AudioQueueSetOfflineRenderFormat"]);
         assert!(supports_imports(symbols.iter().copied()));
-        symbols.push(b"_AudioQueueNewInput");
+        symbols.extend([b"_AudioQueueNewInput".as_slice(), b"_AudioQueueGetParameter"]);
+        assert!(supports_imports(symbols.iter().copied()));
+        symbols.push(b"_AudioQueueUnknown");
         assert!(!supports_imports(symbols.into_iter()));
         assert!(!supports_imports(
             [b"_AudioQueueStart".as_slice()].into_iter()
@@ -728,7 +762,7 @@ mod tests {
     fn routes_queue_playback_through_av_audio_player() {
         let player = b"_OBJC_CLASS_$_AVAudioPlayer".as_slice();
         assert!(supports_imports([player].into_iter()));
-        assert!(!supports_imports([player, b"_AudioQueueNewInput"].into_iter()));
+        assert!(supports_imports([player, b"_AudioQueueNewInput"].into_iter()));
         assert!(!supports_imports([b"_OBJC_CLASS_$_AVAudioRecorder".as_slice()].into_iter()));
     }
 }

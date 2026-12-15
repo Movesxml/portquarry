@@ -1,5 +1,13 @@
 # Compatibility
 
+## PortQuarry 0.6.11
+
+**Super Hexagon 1.3** gets past LOADING. On a Pixel 10 Pro running Android 17 with JIT, the title screen, stage selection, tutorial, gameplay and retry worked. AudioQueue received non-silent samples. The runtime matches the ARMv7 startup sequence in memory before skipping a second rotation by Adobe AIR and keeping the game's screen framebuffer bound. The installed IPA is unchanged.
+
+OpenGL ES now supports `glCopyTexImage2D`, `glCopyTexSubImage2D` and queries for the maximum renderbuffer and cube map sizes. A Mac test checks pixel values after both copies in ES 1.1 and 2.0 contexts. AudioQueue playback supports volume queries even when the app also links recording APIs. Recording remains unavailable.
+
+The Mac launch survey covered 100 packages. After individual reruns, 68 kept drawing, 29 showed a still picture, one was blank and one was iPad-only. Dungeon Hunter 3 1.4.0 aborted in the macOS OpenGL driver on both 0.6.10 and 0.6.11. The survey checks launch and animation. It does not establish playability. No iOS device test was run for this patch.
+
 ## PortQuarry 0.6.10
 
 **Sonic 1 with JIT ([#66](https://github.com/atomsprout/portquarry/issues/66)).** The ARM64 JIT now compiles conditional Thumb memory accesses in the palette lookup loop. On a Pixel 10 Pro running Android 17, Sonic 1 international 2.0.0 reached 60.00 and 59.95 fps in two Green Hill demo runs. The same 20-second window starting seven seconds after the first level screenshot measured 49.95 fps on 0.6.9.

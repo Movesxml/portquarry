@@ -36,6 +36,8 @@ pub(super) const NAMES: &[(&str, u32)] = &[
     ("glColorPointer", 0x36a60268),
     ("glCompileShader", 0x36a619c4),
     ("glCompressedTexImage2D", 0x36a613cc),
+    ("glCopyTexImage2D", 0x36a60294),
+    ("glCopyTexSubImage2D", 0x36a602d0),
     ("glCreateProgram", 0x36a619e0),
     ("glCreateShader", 0x36a61974),
     ("glCullFace", 0x36a6030c),
