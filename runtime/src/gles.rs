@@ -278,9 +278,11 @@ struct Context {
     pack_alignment: u32,
     geometry: geometry::Geometry,
     sampling: sampling::Sampling,
+    programs: shader::Programs,
 }
 
 struct Sharegroup {
+    programs: shader::Programs,
     host_index: usize,
     // A retained guest sharegroup keeps its objects after its last context is released.
     anchor: Option<ContextHandle>,
@@ -357,6 +359,7 @@ impl Gles {
                             Sharegroup {
                                 host_index: context.host_index,
                                 anchor: None,
+                                programs: context.programs.shared(),
                             },
                         );
                         Ok(Some(value))
@@ -492,6 +495,9 @@ impl Gles {
                         pack_alignment: 4,
                         geometry: geometry::Geometry::default(),
                         sampling: sampling::Sampling::default(),
+                        programs: self.sharegroups.get(&sharegroup)
+                            .map(|group| group.programs.shared())
+                            .unwrap_or_default(),
                     },
                 );
                 if sharegroup != 0 {
@@ -854,6 +860,10 @@ impl Context {
             self.error = INVALID_OPERATION;
         }
         0
+    }
+
+    fn active_program_attributes(&mut self, host: &Host) -> io::Result<u16> {
+        self.programs.attributes(|program| shader::query_active_attributes(host, program))
     }
 
     fn supports_texture_image_target(&self, target: u32) -> bool {

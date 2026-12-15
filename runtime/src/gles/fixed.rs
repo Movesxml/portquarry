@@ -97,7 +97,9 @@ pub(super) fn call(
     memory: &mut Memory,
 ) -> io::Result<u32> {
     use Operation::*;
-    if context.host_index != 0 {
+    if context.host_index != 0
+        && !matches!(operation, DepthRange | GetFloat | LineWidth | PolygonOffset)
+    {
         return Ok(context.reject());
     }
     let float = |fixed: u32| (fixed as i32 as f32 / 65536.0).to_bits();
@@ -200,10 +202,13 @@ pub(super) fn call(
         GetFloat => {
             // Games read the matrices back, as Minecraft PE does to cull chunks outside the view.
             let count = match a {
-                0x0ba6..=0x0ba8 => 16,                  // Modelview, projection and texture matrices.
-                0x0b00 | 0x0b66 | 0x0c22 => 4,          // Current color, fog color, clear color.
-                0x0b70 | 0x846d | 0x846e | 0x0b12 => 2, // Depth range, point and line size ranges.
-                0x0b21 | 0x0b62..=0x0b64 | 0x0b73 | 0x8038 | 0x2a00 | 0x0b11 => 1,
+                0x0ba6..=0x0ba8 if context.host_index == 0 => 16, // Modelview, projection and texture matrices.
+                0x0b00 | 0x0b66 if context.host_index == 0 => 4,  // Current color, fog color.
+                0x0c22 | 0x8005 => 4,                             // Clear color, blend color.
+                0x0b70 | 0x846d | 0x846e => 2,                    // Depth range, aliased point/line ranges.
+                0x0b12 if context.host_index == 0 => 2,           // Smooth point size range.
+                0x0b21 | 0x0b73 | 0x8038 | 0x2a00 | 0x80aa => 1,  // Line width, depth clear, polygon offset, sample coverage.
+                0x0b62..=0x0b64 | 0x0b11 if context.host_index == 0 => 1, // Fog density/start/end, point size.
                 _ => return Ok(context.reject()),
             };
             let mut values = [0f32; 16];
