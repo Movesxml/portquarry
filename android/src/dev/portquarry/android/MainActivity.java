@@ -691,6 +691,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == IMPORT_FILE || request == EXPORT_FILE || request == IMPORT_ZIP) {
+            GuestFiles owner = picker;
+            picker = null;
+            if (owner != null && result == RESULT_OK && data != null && data.getData() != null)
+                owner.selected(request, data.getData());
+            return;
+        }
         if (request == EXPORT_LOG && result == RESULT_OK && data != null && data.getData() != null) {
             exportLog(data.getData());
             return;
@@ -1001,6 +1008,182 @@ public final class MainActivity extends Activity {
         return directory == null ? "" : directory.getAbsolutePath();
     }
 
+    private static final int IMPORT_FILE = 5, EXPORT_FILE = 6, IMPORT_ZIP = 7;
+    private GuestFiles picker;
+
+    private final class GuestFiles {
+        private final String id;
+        private final boolean snapshots;
+        private final LinearLayout panel = new LinearLayout(MainActivity.this);
+        private final AlertDialog dialog;
+        private String path = "", source, operation, exportPath;
+
+        GuestFiles(String identifier, boolean backups) {
+            id = identifier;
+            snapshots = backups;
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(20), dp(8), dp(20), dp(6));
+            ScrollView scroll = new ScrollView(MainActivity.this);
+            scroll.addView(panel);
+            dialog = new AlertDialog.Builder(MainActivity.this)
+                .setTitle(backups ? "Backups" : "App Files").setView(scroll)
+                .setPositiveButton("Done", null).show();
+            read();
+        }
+
+        private void read() { run(snapshots ? "backups" : "list", path, "", null); }
+
+        private String child(String name) { return path.isEmpty() ? name : path + "/" + name; }
+
+        private void prompt(String title, String initial, String action) {
+            EditText input = new EditText(MainActivity.this);
+            input.setSingleLine(true);
+            input.setText(initial);
+            input.selectAll();
+            new AlertDialog.Builder(MainActivity.this).setTitle(title).setView(input)
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+                    String name = input.getText().toString().trim();
+                    if (name.isEmpty() || name.contains("/") || name.equals(".") || name.equals("..")) {
+                        Toast.makeText(MainActivity.this, "Invalid name", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    run(action, child(name), source == null ? "" : source, null);
+                }).show();
+        }
+
+        private void confirm(String title, Runnable task) {
+            new AlertDialog.Builder(MainActivity.this).setTitle(title)
+                .setMessage("Changes restart iOS 6.").setNegativeButton("Cancel", null)
+                .setPositiveButton("Continue", (d, w) -> task.run()).show();
+        }
+
+        private void pick(int code, String name) {
+            Intent intent = new Intent(code == EXPORT_FILE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(code == IMPORT_ZIP ? "application/zip" : "*/*");
+            if (code == EXPORT_FILE) {
+                intent.putExtra(Intent.EXTRA_TITLE, name);
+                exportPath = child(name);
+            }
+            picker = this;
+            try { startActivityForResult(intent, code); }
+            catch (ActivityNotFoundException error) {
+                picker = null;
+                Toast.makeText(MainActivity.this, "No document picker available", Toast.LENGTH_LONG).show();
+            }
+        }
+
+        void selected(int request, Uri uri) {
+            if (!dialog.isShowing()) return;
+            if (request == EXPORT_FILE) { run("export", exportPath, "", uri); return; }
+            String name = null;
+            try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
+            } catch (RuntimeException ignored) {}
+            if (name == null || name.isEmpty() || name.contains("/")) {
+                Toast.makeText(MainActivity.this, "Invalid document name", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String target = request == IMPORT_ZIP ? path : child(name);
+            confirm("Import " + name + " into " + path + "?",
+                () -> run(request == IMPORT_ZIP ? "unzip" : "import", target, "", uri));
+        }
+
+        private void showRows(String[] rows, String message) {
+            if (!dialog.isShowing()) return;
+            panel.removeAllViews();
+            if (message != null) addAppDetail(panel, message);
+            if (snapshots) {
+                addAction(panel, "Create Backup", null, v -> prompt("Backup name", "", "backup"));
+            } else if (!path.isEmpty()) {
+                addAppDetail(panel, path);
+                addAction(panel, "Up One Folder", null, v -> {
+                    path = path.substring(0, Math.max(0, path.lastIndexOf('/')));
+                    read();
+                });
+                addAction(panel, "New Folder", null, v -> prompt("Folder name", "", "mkdir"));
+                addAction(panel, "Import File", null, v -> pick(IMPORT_FILE, null));
+                addAction(panel, "Extract ZIP Here", null, v -> pick(IMPORT_ZIP, null));
+                if (source != null) {
+                    addAction(panel, "Paste " + new File(source).getName(), null,
+                        v -> prompt("Paste as", new File(source).getName(), operation));
+                    addAction(panel, "Cancel Paste", null, v -> { source = null; read(); });
+                }
+            }
+            if (rows.length == 0 && message == null) addAppDetail(panel, snapshots ? "No backups" : "Empty folder");
+            for (int i = 0; i < rows.length; i += 4) {
+                boolean folder = rows[i].equals("d");
+                String name = rows[i+1];
+                String key = child(name);
+                String size = android.text.format.Formatter.formatFileSize(MainActivity.this, Long.parseLong(rows[i+2]));
+                if (snapshots) {
+                    addAction(panel, name + " · " + size, null, v -> confirm("Replace current data with " + name + "?",
+                        () -> run("restore", name, "", null)));
+                    addAppDetail(panel, java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(Long.parseLong(rows[i+3])*1000L)));
+                } else {
+                    addAction(panel, folder ? name + "/" : name + " · " + size, null, v -> {
+                        if (path.isEmpty() && folder) { path = key; read(); return; }
+                        String[] options = {folder ? "Open" : "Export", "Copy", "Move", "Delete"};
+                        new AlertDialog.Builder(MainActivity.this).setTitle(name).setItems(options, (d, index) -> {
+                            if (index == 0) {
+                                if (folder) { path = key; read(); } else pick(EXPORT_FILE, name);
+                            } else if (index == 3) {
+                                confirm("Delete " + name + " and its contents?", () -> run("delete", key, "", null));
+                            } else {
+                                source = key;
+                                operation = index == 1 ? "copy" : "move";
+                                read();
+                            }
+                        }).show();
+                    });
+                }
+            }
+        }
+
+        private void run(String op, String item, String other, Uri uri) {
+            if (busy) { addAppDetail(panel, "iOS 6 is busy"); return; }
+            String current = path;
+            boolean writing = !op.equals("list") && !op.equals("backups") && !op.equals("export");
+            panel.removeAllViews();
+            addAppDetail(panel, "Working…");
+            Runnable task = () -> {
+                String error = null;
+                File temp = null;
+                try {
+                    if (uri != null) {
+                        temp = new File(getCacheDir(), UUID.randomUUID().toString());
+                        if (!op.equals("export")) copyArchive(getContentResolver().openInputStream(uri), temp);
+                    }
+                    if (writing || uri != null) NativeRuntime.nativeAppFiles(op, deviceDataPath(), appDataStorage(), id,
+                        item, temp == null ? other : temp.getAbsolutePath());
+                    if (op.equals("export")) {
+                        try (InputStream in = new java.io.FileInputStream(temp);
+                             OutputStream out = getContentResolver().openOutputStream(uri)) {
+                            if (out == null) throw new IOException("Cannot write document");
+                            byte[] buffer = new byte[65536];
+                            for (int n; (n = in.read(buffer)) != -1;) out.write(buffer, 0, n);
+                        }
+                    }
+                } catch (IOException | RuntimeException problem) { error = problem.toString(); }
+                finally { if (temp != null) temp.delete(); }
+                String failure = error;
+                try {
+                    String[] rows = NativeRuntime.nativeAppFiles(snapshots ? "backups" : "list",
+                        deviceDataPath(), appDataStorage(), id, current, "");
+                    onUi(() -> {
+                        if (failure == null && writing) source = null;
+                        showRows(rows, failure);
+                    });
+                } catch (IOException problem) { onUi(() -> showRows(new String[0], problem.getMessage())); }
+            };
+            File root = firmwareRoot();
+            if (writing && running && root != null) {
+                boolean network = preferences.getBoolean(NETWORK_KEY, false);
+                startGuest("iOS 6", () -> { task.run(); openHomeGuest(root, network); });
+            } else worker.post(() -> { if (writing) closeGuest(); task.run(); });
+        }
+    }
+
     private void showAppDetails(AlertDialog settings, File application, String name) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -1060,6 +1243,8 @@ public final class MainActivity extends Activity {
                 if (details != null) {
                     boolean hasData = !details[4].isEmpty();
                     boolean canImport = hasData && Boolean.parseBoolean(details[5]);
+                    addAction(panel, "App Files", null, v -> new GuestFiles(details[1], false)).setEnabled(hasData);
+                    addAction(panel, "Backups", null, v -> new GuestFiles(details[1], true)).setEnabled(hasData);
                     addAction(panel, "Export Data", null, view ->
                         changeAppData(settings, dialog, panel, application, details[1], EXPORT_DATA))
                         .setEnabled(hasData);
