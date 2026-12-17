@@ -1,5 +1,13 @@
 # Compatibility
 
+## PortQuarry 0.7.1
+
+**Minecraft PE ([#100](https://github.com/atomsprout/portquarry/issues/100)).** When you keep one finger on the movement controls and lift the camera finger, a new drag can start immediately. A pending move from the previous drag used to delay the first move of the new one. Continuous panning is still under investigation.
+
+**Fruit Ninja Classic ([#107](https://github.com/atomsprout/portquarry/issues/107)).** The guest keychain supplies an app-specific access group when a game omits it. The modified 2.3.0 build used to crash reading this attribute at startup. Existing saves gain the missing attribute in memory on load.
+
+**Guest storage ([#104](https://github.com/atomsprout/portquarry/issues/104)).** An empty data folder now receives the same defaults as a newly created folder. Existing nonempty data folders keep their layout. Shadow Fight 2 can still report error 576 on a later launch.
+
 ## PortQuarry 0.7.0
 
 **IPA import.** Add App checks the main executable before replacing a saved IPA. If the ARMv7 or ARMv6 slice that PortQuarry would run is encrypted, the app explains which kind of IPA to choose. On a Pixel 10 Pro, the encrypted Minecraft PE 0.1.2 sample displayed the warning and the installed game kept running. An encrypted import under the same filename left the existing IPA byte-for-byte intact. Direct launch on an iPhone 11 reported the encryption error. All 100 IPAs in the local compatibility set passed the import check.
