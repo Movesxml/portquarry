@@ -109,6 +109,7 @@ pub(crate) struct Input {
     last_posted: Option<TouchPhase>,
     last_move: Option<Instant>,
     drawing_move: bool,
+    frame_paced_moves: bool,
     wake: Option<Instant>,
     home_button: Option<Option<Instant>>,
     pending_url: Option<Vec<u8>>,
@@ -128,6 +129,13 @@ pub(crate) struct Input {
 }
 
 impl Input {
+    pub(crate) fn for_application(identifier: Option<&str>) -> Self {
+        Self {
+            frame_paced_moves: identifier == Some("com.mojang.minecraftpe"),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn open_url(&mut self, url: &str) -> bool {
         let target = url
             .strip_prefix("http://")
@@ -268,6 +276,11 @@ impl Input {
                 self.fingers.last_mut().unwrap()
             }
         };
+        // Android reports the position of every pointer when just one moves. A
+        // stationary D-pad finger already travels with the moving finger in hand().
+        if phase == TouchPhase::Move && time.is_some() && finger.position == (x, y) {
+            return true;
+        }
         finger.position = (x, y);
         let touch = Touch {
             phase,
@@ -282,9 +295,11 @@ impl Input {
             let index = finger.index;
             self.fingers.retain(|held| held.index != index);
         }
-        if let Some(last) = self.pending.iter_mut().rev().find(|last| last.index == touch.index).filter(|last| {
-            phase == TouchPhase::Move && last.phase == phase && last.time.is_some() && time.is_some()
-        }) {
+        if let Some(last) = self.pending.iter_mut().rev()
+            .take_while(|last| last.phase == TouchPhase::Move)
+            .find(|last| last.index == touch.index)
+            .filter(|last| phase == TouchPhase::Move && last.time.is_some() && time.is_some())
+        {
             // A slow guest continues from where the finger is now, not through a backlog.
             (last.x, last.y, last.time) = (x, y, time);
             return true;
@@ -351,7 +366,14 @@ impl Input {
             if touch.phase == TouchPhase::Move && touch.time.is_some() {
                 // Each move makes the guest lay out and draw again. Keep the next one here, where
                 // a later position can replace it, until the guest has drawn the last.
-                let spacing = if self.drawing_move { MOVE_TIMEOUT } else { MOVE_SPACING };
+                // Minecraft polls camera deltas each frame. A second wall-clock gate after
+                // presentation can miss a whole frame when the renderer runs slightly early.
+                let spacing = match (self.frame_paced_moves, self.drawing_move) {
+                    (true, false) => Duration::ZERO,
+                    (true, true) => SHORTEST_PRESS,
+                    (false, false) => MOVE_SPACING,
+                    (false, true) => MOVE_TIMEOUT,
+                };
                 let ready = self.last_move.map_or(now, |last| last + spacing);
                 if now < ready {
                     self.wake = Some(ready);
@@ -546,6 +568,26 @@ mod tests {
         assert!(input.touch(TouchPhase::Up, 295.0, 180.0, None));
         assert_eq!(input.pending.len(), 256);
         assert!(input.fingers.is_empty());
+    }
+
+    #[test]
+    fn a_stationary_finger_does_not_consume_the_other_fingers_move() {
+        let now = Some(Instant::now());
+        let mut input = Input::default();
+        assert!(input.finger_touch(0, TouchPhase::Down, 40.0, 100.0, now));
+        input.sent(1);
+        assert!(input.finger_touch(1, TouchPhase::Down, 120.0, 200.0, now));
+        input.sent(1);
+        assert!(input.finger_touch(0, TouchPhase::Move, 40.0, 100.0, now));
+        assert!(input.finger_touch(1, TouchPhase::Move, 150.0, 200.0, now));
+        assert_eq!(input.pending.len(), 1);
+        let paths = input.hand(1);
+        assert_eq!((paths[0].index, paths[0].x), (2, 150.0));
+        assert_eq!((paths[1].index, paths[1].x), (1, 40.0));
+        assert!(input.finger_touch(0, TouchPhase::Up, 40.0, 100.0, now));
+        assert!(input.finger_touch(1, TouchPhase::Move, 160.0, 200.0, now));
+        assert_eq!(input.pending.len(), 3);
+        assert_eq!(input.pending[0].x, 150.0);
     }
 
     #[test]

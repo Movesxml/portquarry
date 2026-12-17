@@ -16,6 +16,19 @@ type ImportProgress = extern "C" fn(*mut c_void, f64);
 type IpswProgress = extern "C" fn(*mut c_void, u32, f64);
 
 #[no_mangle]
+unsafe extern "C" fn pq_validate_ipa(
+    application: *const c_char,
+    error: *mut c_char,
+    capacity: usize,
+) -> bool {
+    if let Err(reason) = path_from_c(application).and_then(|path| crate::bundle::validate_ipa(&path)) {
+        write_error(error, capacity, reason);
+        return false;
+    }
+    true
+}
+
+#[no_mangle]
 extern "C" fn pq_guest_set_uikit_window_server(enabled: bool) {
     portquarry_runtime::set_uikit_window_server(enabled);
 }

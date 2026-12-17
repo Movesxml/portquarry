@@ -509,6 +509,7 @@ impl Process {
         let identifier = firmware.as_ref().and_then(|firmware| {
             firmware.main_executable_identifier(Path::new(OsStr::from_bytes(args[0])))
         });
+        let input = Input::for_application(identifier);
         let overlay_probe = OverlayProbe::new(identifier);
         let super_hexagon = crate::game_patches::prepare_hexagon(identifier, &mut cpu.mem);
         if let Some(identifier) = identifier {
@@ -712,7 +713,7 @@ impl Process {
             window_server_started: false,
             uikit_observer: None,
             capturing_uikit_display: false,
-            input: Input::default(),
+            input,
             touches: None,
             workspace_snapshot: workspace.then(WorkspaceSnapshot::default),
             springboard_uninstall: None,

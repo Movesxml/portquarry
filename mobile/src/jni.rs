@@ -77,6 +77,19 @@ extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeInstallIpsw(
 }
 
 #[no_mangle]
+extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeValidateIpa(
+    mut env: JNIEnv,
+    _: JClass,
+    application: JString,
+) {
+    if let Err(error) = string(&mut env, &application)
+        .and_then(|path| crate::bundle::validate_ipa(Path::new(&path)))
+    {
+        report(&mut env, error);
+    }
+}
+
+#[no_mangle]
 extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeImport(
     mut env: JNIEnv,
     _: JClass,

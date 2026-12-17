@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.7.0 (in testing)
+
+**IPA import.** Add App checks the main executable before replacing a saved IPA. If the ARMv7 or ARMv6 slice that PortQuarry would run is encrypted, the app explains which kind of IPA to choose. On a Pixel 10 Pro, the encrypted Minecraft PE 0.1.2 sample displayed the warning and the installed game kept running. All 100 IPAs in the local compatibility set passed the import check.
+
+**Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** The next drag sample can reach the guest as soon as a frame finishes. A stationary finger stays in the touch event while the other finger moves. Scripted Android touches on a Pixel 10 Pro with JIT could hold forward and turn together. Panning in both directions worked on the right side of the screen. Dragging back into the movement controls can still interrupt turning even while the guest receives continuous coordinates.
+
 ## PortQuarry 0.6.11
 
 **Super Hexagon 1.3** gets past LOADING. On a Pixel 10 Pro running Android 17 with JIT, the title screen, stage selection, tutorial, gameplay and retry worked. AudioQueue received non-silent samples. The runtime matches the ARMv7 startup sequence in memory before skipping a second rotation by Adobe AIR and keeping the game's screen framebuffer bound. The installed IPA is unchanged.
