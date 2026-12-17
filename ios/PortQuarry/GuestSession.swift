@@ -789,8 +789,9 @@ final class GuestSession: ObservableObject {
             }
         }
         if let coordinationError { throw coordinationError }
+        let installed = try result.get()
         if moving { try? manager.removeItem(at: source) }
-        return try result.get()
+        return installed
     }
 
     private static func applicationFileName(_ file: URL) throws -> String {
