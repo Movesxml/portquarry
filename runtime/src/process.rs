@@ -258,6 +258,14 @@ impl OverlayProbe {
         self.next = None;
     }
 
+    // Touch edges can display a new UIKit control. Continuous drag samples
+    // should not force a fresh capture of a known transparent layer every frame.
+    fn touch(&mut self, phase: TouchPhase) {
+        if phase != TouchPhase::Move {
+            self.reset();
+        }
+    }
+
     fn record(&mut self, visible: bool, now: Instant) {
         self.next = (self.sonic && !visible).then(|| now + Duration::from_millis(66));
     }
@@ -272,7 +280,7 @@ mod display_tests {
     use super::{DisplayFrame, Duration, Instant, OverlayProbe};
 
     #[test]
-    fn only_sonic_defers_empty_overlays_until_input_or_the_next_probe() {
+    fn only_sonic_defers_empty_overlays_until_touch_edges_or_the_next_probe() {
         let now = Instant::now();
         for id in [Some("com.sega.sonic1"), Some("com.sega.sonic1international")] {
             let mut probe = OverlayProbe::new(id);
@@ -281,7 +289,12 @@ mod display_tests {
             assert!(probe.defer(now + Duration::from_millis(16)));
             assert!(!probe.defer(now + Duration::from_millis(66)));
             probe.record(false, now);
-            probe.reset();
+            probe.touch(super::TouchPhase::Move);
+            assert!(probe.defer(now));
+            probe.touch(super::TouchPhase::Down);
+            assert!(!probe.defer(now));
+            probe.record(false, now);
+            probe.touch(super::TouchPhase::Up);
             assert!(!probe.defer(now));
             probe.record(true, now);
             assert!(!probe.defer(now));
@@ -747,18 +760,18 @@ impl Process {
     }
 
     pub fn queue_touch(&mut self, phase: TouchPhase, x: f32, y: f32) -> bool {
-        self.overlay_probe.reset();
+        self.overlay_probe.touch(phase);
         self.input.touch(phase, x, y, None)
     }
 
     pub fn queue_touch_with_age(&mut self, phase: TouchPhase, x: f32, y: f32, age: Duration) -> bool {
-        self.overlay_probe.reset();
+        self.overlay_probe.touch(phase);
         self.input.touch(phase, x, y, Instant::now().checked_sub(age))
     }
 
     /// One of several fingers down at once. `finger` is the host's id for it.
     pub fn queue_finger_touch(&mut self, finger: u32, phase: TouchPhase, x: f32, y: f32) -> bool {
-        self.overlay_probe.reset();
+        self.overlay_probe.touch(phase);
         self.input.finger_touch(finger, phase, x, y, Some(Instant::now()))
     }
 
@@ -770,7 +783,7 @@ impl Process {
     pub fn receive_touches(&mut self) {
         if let Some(touches) = &self.touches {
             for touch in touches.take() {
-                self.overlay_probe.reset();
+                self.overlay_probe.touch(touch.phase);
                 self.input.finger_touch(touch.finger, touch.phase, touch.x, touch.y, Some(touch.time));
             }
             let wanted = crate::touch_inbox::Wanted {
