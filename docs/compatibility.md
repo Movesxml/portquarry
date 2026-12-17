@@ -2,6 +2,8 @@
 
 ## PortQuarry 0.7.1
 
+**Sonic 1 with JIT ([#66](https://github.com/atomsprout/portquarry/issues/66)).** Dragging the virtual controls no longer triggers an extra UIKit capture on every move when the overlay is transparent. Touch down, up and cancellation still trigger a check. The overlay is checked at least every 66 ms while rendering, and visible controls keep updating every frame. Pixel 10 Pro testing used Sonic 1 international 2.0.0. The original release still needs a separate check.
+
 **Minecraft PE ([#100](https://github.com/atomsprout/portquarry/issues/100)).** When you keep one finger on the movement controls and lift the camera finger, a new drag can start immediately. A pending move from the previous drag used to delay the first move of the new one. Continuous panning is still under investigation.
 
 **Fruit Ninja Classic ([#107](https://github.com/atomsprout/portquarry/issues/107)).** The guest keychain supplies an app-specific access group when a game omits it. The modified 2.3.0 build used to crash reading this attribute at startup. Existing saves gain the missing attribute in memory on load.
