@@ -349,9 +349,21 @@ mod tests {
 
     #[test]
     fn seeds_a_volume_once_and_keeps_firmware_unchanged() {
+        check_volume(false);
+    }
+
+    #[test]
+    fn an_empty_directory_gets_a_new_volume_with_private_app_homes() {
+        check_volume(true);
+    }
+
+    fn check_volume(precreated: bool) {
         let workspace = tempfile::tempdir().unwrap();
         let root = workspace.path().join("firmware");
         let data = workspace.path().join("data");
+        if precreated {
+            fs::create_dir(&data).unwrap();
+        }
         let version = root.join("System/Library/CoreServices");
         let prefs = root.join("private/var/mobile/Library/Preferences");
         fs::create_dir_all(&version).unwrap();
@@ -366,6 +378,14 @@ mod tests {
         let mut firmware = Firmware::read(&root).unwrap();
         let mut second = Firmware::read(&root).unwrap();
         firmware.mount_user_data(&data).unwrap();
+        let mut homes = crate::app_homes::ApplicationHomes::open(&data.canonicalize().unwrap()).unwrap();
+        homes.register_with_data("test.game", None, |home| {
+            fs::create_dir_all(home.join("Documents"))?;
+            fs::write(home.join("Documents/save"), b"from ipa")
+        }).unwrap();
+        let save = data.join("mobile/Applications/test.game/Documents/save");
+        assert_eq!(fs::read(&save).unwrap(), b"from ipa");
+        fs::write(&save, b"progress").unwrap();
         assert_eq!(
             second.mount_user_data(&data).unwrap_err().kind(),
             ErrorKind::WouldBlock
@@ -385,6 +405,7 @@ mod tests {
 
         drop(firmware);
         second.mount_user_data(&data).unwrap();
+        assert_eq!(fs::read(&save).unwrap(), b"progress");
         assert_eq!(
             fs::read(second.resolve(preference).unwrap()).unwrap(),
             b"device preference"

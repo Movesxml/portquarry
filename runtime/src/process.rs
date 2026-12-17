@@ -3286,13 +3286,22 @@ impl Process {
                     }
                 }
             }
-            // PQ_TRACE_FILES=1 lists the files an app asked for and did not get: open, access,
-            // stat and lstat (with their 64-bit forms) that failed.
+            // Trace failed reads and save operations, including the non-cancelable variants.
+            // Use guest paths and descriptor numbers only, never the contents of a write.
             if let (Err(error), true) = (result, self.trace_files) {
-                if matches!(number, 5 | 33 | 188 | 190 | 338 | 340) {
+                if matches!(number, 5 | 9 | 10 | 33 | 128 | 136..=138 | 188 | 190 | 216 | 338 | 340 | 398 | 441) {
                     if let Ok(path) = bsd::guest_path(&self.cpu.mem, args[0]) {
                         eprintln!("[files] {} {number} errno {error}: {}", self.mach.pid, path.display());
                     }
+                    if matches!(number, 9 | 128) {
+                        if let Ok(path) = bsd::guest_path(&self.cpu.mem, args[1]) {
+                            eprintln!("[files] {} {number} destination: {}", self.mach.pid, path.display());
+                        }
+                    }
+                } else if matches!(number, 3 | 4 | 95 | 121 | 139 | 153 | 154 | 199 | 201 | 396 | 397 | 412 | 414 | 415)
+                    && self.files.is_file_backed(args[0])
+                {
+                    eprintln!("[files] {} {number} errno {error}: fd {}", self.mach.pid, args[0]);
                 }
             }
             self.cpu.st.c = result.is_err();
