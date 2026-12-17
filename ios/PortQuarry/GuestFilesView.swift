@@ -47,6 +47,15 @@ struct GuestFilesView: View {
     @State private var temporary: URL?
     @State private var working = false
 
+    private var writable: Bool {
+        if identifier == "/firmware" { return false }
+        if identifier == "/data" {
+            return folder == "mobile/Media" || folder.hasPrefix("mobile/Media/") ||
+                folder == "tmp" || folder.hasPrefix("tmp/")
+        }
+        return true
+    }
+
     private func child(_ name: String) -> String { folder.isEmpty ? name : folder + "/" + name }
 
     var body: some View {
@@ -59,6 +68,7 @@ struct GuestFilesView: View {
                         folder = folder.split(separator: "/").dropLast().joined(separator: "/")
                         refresh()
                     }
+                    if writable {
                     Button("Import File or Folder") { unzip = false; picking = true }
                     Button("Extract ZIP Here") { unzip = true; picking = true }
                     if let (operation, source) = clipboard {
@@ -68,9 +78,11 @@ struct GuestFilesView: View {
                         }
                         Button("Cancel Paste") { clipboard = nil; name = "" }
                     }
+                    }
                 } header: { Text(folder).textCase(nil) }
             }
-            if backups || !folder.isEmpty {
+            if identifier == "/data" && !writable { Text("Edit files in mobile/Media or tmp.").font(.footnote) }
+            if backups || (!folder.isEmpty && writable) {
                 Section {
                     TextField(backups ? "Backup name" : "Folder or paste name", text: $name)
                         .autocapitalization(.none).disableAutocorrection(true)
@@ -108,7 +120,7 @@ struct GuestFilesView: View {
                             Text(ByteCountFormatter.string(fromByteCount: row.size, countStyle: .file))
                                 .font(.caption).foregroundColor(.secondary)
                         }
-                        if !backups && !folder.isEmpty {
+                        if !backups && !folder.isEmpty && writable {
                             Menu {
                                 if !row.directory { Button("Export") { save(row.name) } }
                                 Button("Copy") { clipboard = ("copy", child(row.name)); name = "" }
@@ -125,7 +137,7 @@ struct GuestFilesView: View {
             }
         }
         .disabled(working)
-        .navigationTitle(backups ? "Backups" : "App Files")
+        .navigationTitle(backups ? "Backups" : identifier == "/data" ? "Guest Data" : identifier == "/firmware" ? "Firmware" : "App Files")
         .onAppear { refresh() }
         .fileImporter(isPresented: $picking, allowedContentTypes: unzip ? [.zip] : [.item, .folder]) { result in
             do {
@@ -167,19 +179,10 @@ struct GuestFilesView: View {
         working = true
         message = nil
         let volume = session.rustDataDirectory.path
-        let storage = session.documents.path
+        let storage = identifier == "/firmware" ? (session.firmware?.path ?? "") : session.documents.path
         let listing = op == "list" || op == "backups"
         session.fileOperation(writing: !listing && op != "export", network: network, sound: sound, work: {
-            var bytes = Data()
-            var error = [CChar](repeating: 0, count: 1024)
-            let ok = withUnsafeMutablePointer(to: &bytes) { pointer in
-                pq_app_files(op, volume, storage, identifier, path, other, { context, data, count in
-                    guard let context, let data else { return }
-                    context.assumingMemoryBound(to: Data.self).pointee = Data(bytes: data, count: count)
-                }, pointer, &error, error.count)
-            }
-            guard ok else { throw AppDataError(String(cString: error)) }
-            return try PropertyListDecoder().decode([String].self, from: bytes)
+            try guestCommand(op, volume, storage, identifier, path, other)
         }) { result in
             done()
             working = false
@@ -202,6 +205,87 @@ struct GuestFilesView: View {
                 if op == "export" { cleanUp() }
                 message = error.localizedDescription
             }
+        }
+    }
+}
+
+private func guestCommand(_ op: String, _ volume: String, _ storage: String, _ identifier: String,
+                          _ path: String, _ other: String) throws -> [String] {
+    var bytes = Data()
+    var error = [CChar](repeating: 0, count: 1024)
+    let ok = withUnsafeMutablePointer(to: &bytes) { pointer in
+        pq_app_files(op, volume, storage, identifier, path, other, { context, data, count in
+            guard let context, let data else { return }
+            context.assumingMemoryBound(to: Data.self).pointee = Data(bytes: data, count: count)
+        }, pointer, &error, error.count)
+    }
+    guard ok else { throw AppDataError(String(cString: error)) }
+    return try PropertyListDecoder().decode([String].self, from: bytes)
+}
+
+struct CompatibilityView: View {
+    let identifier: String
+    let version: String
+    @EnvironmentObject private var session: GuestSession
+    @AppStorage("guestNetwork") private var network = false
+    @AppStorage("sound") private var sound = true
+    @State private var fields = ["", "", "", ""]
+    @State private var loaded = false
+    @State private var message = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Language", selection: $fields[0]) {
+                    Text("System").tag("")
+                    ForEach(["en","zh-Hans","zh-Hant","ja","ko","fr","de","es","it","pt","ru","nl","pl","tr","sv","ar"], id: \.self) { code in
+                        Text(Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
+                    }
+                }
+                Picker("Region", selection: $fields[1]) {
+                    Text("System").tag("")
+                    ForEach(Locale.isoRegionCodes.filter { $0.count == 2 }, id: \.self) { code in
+                        Text(Locale.current.localizedString(forRegionCode: code) ?? code).tag(code)
+                    }
+                }
+                Picker("Frame-paced Touch", selection: $fields[2]) {
+                    Text("Automatic").tag("")
+                    Text("On").tag("on")
+                    Text("Off").tag("off")
+                }
+                if identifier == "com.rovio.angrybirdsrio" && version == "2.4.0" {
+                    Toggle("Rio 2.4.0 HD Textures", isOn: Binding(get: { fields[3].isEmpty },
+                                                               set: { fields[3] = $0 ? "" : "off" }))
+                }
+            } footer: {
+                Text("System follows iOS 6 settings. Automatic touch pacing is on for Minecraft PE. Saving restarts iOS 6.")
+            }
+            Section {
+                Button("Save") { update(true) }
+                Button("Reset to Defaults") { fields = ["", "", "", ""]; update(true) }
+            }.disabled(!loaded || session.isChangingAppData)
+            if !message.isEmpty { Text(message) }
+        }
+        .navigationTitle("Compatibility")
+        .onAppear { if !loaded { update(false) } }
+    }
+
+    private func update(_ save: Bool) {
+        let volume = session.rustDataDirectory.path
+        let storage = session.documents.path
+        let value = fields.joined(separator: "|")
+        session.fileOperation(writing: save, network: network, sound: sound, work: {
+            try guestCommand(save ? "configure" : "settings", volume, storage, identifier, "", value)
+        }) { result in
+            do {
+                let response = try result.get()
+                if !save {
+                    guard response.count == 4 else { throw AppDataError("Invalid compatibility settings") }
+                    fields = response
+                    loaded = true
+                }
+                message = save ? "Settings saved." : ""
+            } catch { message = error.localizedDescription }
         }
     }
 }

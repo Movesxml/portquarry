@@ -77,6 +77,9 @@ struct AppDetailsView: View {
             Section {
                 Button("Open", action: open).disabled(!canOpen)
                 if let details {
+                    NavigationLink("Compatibility") {
+                        CompatibilityView(identifier: details.identifier, version: details.version)
+                    }.disabled(details.dataSize == nil)
                     NavigationLink("App Files") {
                         GuestFilesView(identifier: details.identifier, backups: false)
                     }.disabled(details.dataSize == nil)

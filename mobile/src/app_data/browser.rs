@@ -52,7 +52,7 @@ fn entries(folder: File, snapshots: bool) -> io::Result<Vec<String>> {
     let mut rows = Vec::new();
     while let Some(name) = dir.next()? {
         let Ok(label) = name.to_str() else { continue };
-        if component(label).is_err() {
+        if component(label).is_err() || (!snapshots && label.starts_with(".portquarry-")) {
             continue;
         }
         let Some(child) = open_child(fd, name, false)? else {
@@ -210,7 +210,18 @@ fn backup(home: &Path, storage: &Path, id: &str, name: &str) -> io::Result<()> {
     fs::rename(stage.path(), target)
 }
 
-fn editable(path: &Path) -> io::Result<()> {
+fn editable(path: &Path, system: bool) -> io::Result<()> {
+    if system {
+        return if (path.starts_with("mobile/Media") && path.components().count() > 2)
+            || (path.starts_with("tmp") && path.components().count() > 1)
+        {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "Only guest Media and tmp are writable here",
+            ))
+        };
+    }
     if path.components().count() < 2
         || !(is_application_backup_path(path) || path.starts_with("tmp"))
         || matches!(
@@ -231,6 +242,37 @@ pub(crate) fn command(
     path: &str,
     other: &str,
 ) -> io::Result<Vec<String>> {
+    // These names cannot be app identifiers. Only the native system browser
+    // supplies its firmware directory in place of the app's backup storage.
+    let system = id == "/data";
+    if id == "/firmware" {
+        if op != "list" {
+            return Err(io::Error::other("Firmware is read-only"));
+        }
+        let rel = if path.is_empty() {
+            Path::new("")
+        } else {
+            relative(path)?
+        };
+        return entries(resolve(open_directory(storage)?, rel)?, false);
+    }
+    if system
+        && !matches!(
+            op,
+            "list" | "export" | "copy" | "move" | "delete" | "import" | "mkdir" | "unzip"
+        )
+    {
+        return Err(invalid());
+    }
+    if op == "settings" {
+        return Ok(portquarry_runtime::AppSettings::read(&existing_home(volume, id)?).fields());
+    }
+    if op == "configure" {
+        return with_unmounted_data_volume(volume, |volume| {
+            portquarry_runtime::AppSettings::parse(other)?.write(&existing_home(volume, id)?)?;
+            Ok(Vec::new())
+        });
+    }
     if op == "backups" {
         return match snapshots(storage, id, false)? {
             Some(folder) => entries(open_directory(&folder)?, true),
@@ -238,12 +280,19 @@ pub(crate) fn command(
         };
     }
     if op == "list" || op == "export" {
-        let root = existing_home(volume, id)?;
+        let root = if system {
+            volume.canonicalize()?
+        } else {
+            existing_home(volume, id)?
+        };
         let rel = if path.is_empty() {
             Path::new("")
         } else {
             relative(path)?
         };
+        if system && op == "export" {
+            editable(rel, true)?;
+        }
         let source = resolve(open_directory(&root)?, rel)?;
         if op == "list" {
             return entries(source, false);
@@ -255,7 +304,11 @@ pub(crate) fn command(
         return Ok(Vec::new());
     }
     with_unmounted_data_volume(volume, |volume| {
-        let home = existing_home(volume, id)?;
+        let home = if system {
+            volume.to_path_buf()
+        } else {
+            existing_home(volume, id)?
+        };
         let root = open_directory(&home)?;
         let rel = relative(path)?;
         match op {
@@ -269,7 +322,7 @@ pub(crate) fn command(
                 replace_data(&home, Some(&source))?;
             }
             "delete" => {
-                editable(rel)?;
+                editable(rel, system)?;
                 let entry = resolve(root, rel)?.metadata()?;
                 if entry.is_dir() {
                     fs::remove_dir_all(home.join(rel))?;
@@ -281,9 +334,9 @@ pub(crate) fn command(
             }
             "copy" | "move" | "import" | "mkdir" | "unzip" => {
                 if op == "unzip" {
-                    editable(&rel.join("resource"))?;
+                    editable(&rel.join("resource"), system)?;
                 } else {
-                    editable(rel)?;
+                    editable(rel, system)?;
                 }
                 let parent = if op == "unzip" {
                     rel
@@ -315,7 +368,7 @@ pub(crate) fn command(
                         copy_tree(input, &item, 0)?;
                     } else {
                         let src = relative(other)?;
-                        editable(src)?;
+                        editable(src, system)?;
                         if rel.starts_with(src) {
                             return Err(invalid());
                         }

@@ -694,4 +694,24 @@ mod tests {
         assert_eq!(fs::read(folder.join("cache/level"))?, b"content");
         Ok(())
     }
+
+    #[test]
+    fn firmware_is_read_only_and_system_edits_stay_in_media() -> io::Result<()> {
+        let d = Data::new()?;
+        let firmware = d.root.path().join("firmware");
+        fs::create_dir(&firmware)?;
+        fs::write(firmware.join("test"), b"firmware")?;
+        fs::create_dir_all(d.volume.join("mobile/Media"))?;
+        symlink(&firmware, d.volume.join("mobile/Media/link"))?;
+        let call = |id, op, path| browser::command(op, &d.volume, &firmware, id, path, "");
+        assert_eq!(call("/firmware", "list", "")?[1], "test");
+        assert!(call("/firmware", "delete", "test").is_err());
+        assert!(call("/data", "delete", "mobile/Media/link/test").is_err());
+        assert!(call("/data", "delete", "mobile/Applications").is_err());
+        assert!(call("/data", "list", "../firmware").is_err());
+        call("/data", "mkdir", "mobile/Media/new")?;
+        assert_eq!(call("/data", "list", "mobile/Media")?[1], "new");
+        assert_eq!(fs::read(firmware.join("test"))?, b"firmware");
+        Ok(())
+    }
 }
