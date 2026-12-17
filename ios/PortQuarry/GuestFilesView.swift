@@ -69,15 +69,16 @@ struct GuestFilesView: View {
                         refresh()
                     }
                     if writable {
-                    Button("Import File or Folder") { unzip = false; picking = true }
-                    Button("Extract ZIP Here") { unzip = true; picking = true }
-                    if let (operation, source) = clipboard {
-                        Button("Paste \((source as NSString).lastPathComponent)") {
-                            let target = child(name.isEmpty ? (source as NSString).lastPathComponent : name)
-                            perform(operation, target, source)
+                        Button("Import File or Folder") { unzip = false; picking = true }
+                        Button("Extract ZIP Here") { unzip = true; picking = true }
+                        if let (operation, source) = clipboard {
+                            Button("Paste \((source as NSString).lastPathComponent)") {
+                                let target = child(name.isEmpty ? (source as NSString).lastPathComponent : name)
+                                guard !name.contains("/") else { message = "Invalid name"; return }
+                                perform(operation, target, source)
+                            }
+                            Button("Cancel Paste") { clipboard = nil; name = "" }
                         }
-                        Button("Cancel Paste") { clipboard = nil; name = "" }
-                    }
                     }
                 } header: { Text(folder).textCase(nil) }
             }

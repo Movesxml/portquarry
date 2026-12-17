@@ -50,7 +50,7 @@ fn entries(folder: File, snapshots: bool) -> io::Result<Vec<String>> {
     let fd = folder.as_raw_fd();
     let mut dir = Directory::open(folder)?;
     let mut rows = Vec::new();
-    while let Some(name) = dir.next()? {
+    'entry: while let Some(name) = dir.next()? {
         let Ok(label) = name.to_str() else { continue };
         if component(label).is_err() || (!snapshots && label.starts_with(".portquarry-")) {
             continue;
@@ -65,7 +65,10 @@ fn entries(folder: File, snapshots: bool) -> io::Result<Vec<String>> {
         let size = if snapshots {
             let mut total = 0u64;
             for key in DATA_DIRECTORIES {
-                let data = child_directory(child.as_raw_fd(), key, true)?.ok_or_else(invalid)?;
+                let Some(data) = child_directory(child.as_raw_fd(), key, false)? else {
+                    // A partial snapshot must not hide other restorable saves.
+                    continue 'entry;
+                };
                 total = total.saturating_add(visit(data, Path::new(file_name(key)), None, false)?);
             }
             total

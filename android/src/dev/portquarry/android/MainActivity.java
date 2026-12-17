@@ -31,6 +31,7 @@ import android.os.HandlerThread;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.provider.DocumentsContract;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
@@ -696,7 +697,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == IMPORT_FILE || request == EXPORT_FILE || request == IMPORT_ZIP) {
+        if (request == IMPORT_FILE || request == EXPORT_FILE || request == IMPORT_ZIP || request == IMPORT_TREE) {
             GuestFiles owner = picker;
             picker = null;
             if (owner != null && result == RESULT_OK && data != null && data.getData() != null)
@@ -1013,7 +1014,7 @@ public final class MainActivity extends Activity {
         return directory == null ? "" : directory.getAbsolutePath();
     }
 
-    private static final int IMPORT_FILE = 5, EXPORT_FILE = 6, IMPORT_ZIP = 7;
+    private static final int IMPORT_FILE = 5, EXPORT_FILE = 6, IMPORT_ZIP = 7, IMPORT_TREE = 8;
     private GuestFiles picker;
 
     private final class GuestFiles {
@@ -1067,6 +1068,48 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Continue", (d, w) -> task.run()).show();
         }
 
+        // A document provider can return arbitrary names or deep hierarchies.
+        // Stage the entire selection privately before handing it to the guest.
+        private void stageTree(Uri tree, String parentId, File destination, int depth, int[] remaining)
+                throws IOException {
+            if (depth > 64 || !destination.mkdir()) throw new IOException("Cannot stage folder");
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
+            String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE};
+            try (Cursor entries = getContentResolver().query(children, columns, null, null, null)) {
+                if (entries == null) throw new IOException("Cannot read folder");
+                while (entries.moveToNext()) {
+                    String childId = entries.getString(0);
+                    String name = entries.getString(1);
+                    if (--remaining[0] < 0 || !validName(name) || childId == null)
+                        throw new IOException("Invalid or oversized folder");
+                    File child = new File(destination, name);
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(entries.getString(2))) {
+                        stageTree(tree, childId, child, depth+1, remaining);
+                    } else {
+                        if (!child.createNewFile()) throw new IOException("Duplicate filename");
+                        Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree, childId);
+                        copyArchive(getContentResolver().openInputStream(doc), child);
+                    }
+                }
+                Bundle extras = entries.getExtras();
+                if (extras != null && (extras.getBoolean(DocumentsContract.EXTRA_LOADING)
+                        || extras.containsKey(DocumentsContract.EXTRA_ERROR)))
+                    throw new IOException("The provider has not finished loading the folder");
+            }
+        }
+
+        private boolean validName(String name) {
+            return name != null && !name.isEmpty() && !name.equals(".") && !name.equals("..")
+                && !name.contains("/") && !name.contains("\\") && name.indexOf(0) < 0;
+        }
+
+        private void discardStage(File file) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) discardStage(child);
+            file.delete();
+        }
+
         private void pick(int code, String name) {
             Intent intent = new Intent(code == EXPORT_FILE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1075,6 +1118,7 @@ public final class MainActivity extends Activity {
                 intent.putExtra(Intent.EXTRA_TITLE, name);
                 exportPath = child(name);
             }
+            if (code == IMPORT_TREE) intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
             picker = this;
             try { startActivityForResult(intent, code); }
             catch (ActivityNotFoundException error) {
@@ -1087,16 +1131,18 @@ public final class MainActivity extends Activity {
             if (!dialog.isShowing()) return;
             if (request == EXPORT_FILE) { run("export", exportPath, "", uri); return; }
             String name = null;
-            try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            Uri selected = request == IMPORT_TREE
+                ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
+            try (Cursor cursor = getContentResolver().query(selected, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
             } catch (RuntimeException ignored) {}
-            if (name == null || name.isEmpty() || name.contains("/")) {
+            if (!validName(name)) {
                 Toast.makeText(MainActivity.this, "Invalid document name", Toast.LENGTH_LONG).show();
                 return;
             }
             String target = request == IMPORT_ZIP ? path : child(name);
             confirm("Import " + name + " into " + path + "?",
-                () -> run(request == IMPORT_ZIP ? "unzip" : "import", target, "", uri));
+                () -> run(request == IMPORT_ZIP ? "unzip" : "import", target, request == IMPORT_TREE ? "folder" : "", uri));
         }
 
         private void choices(String title, String[] labels, String[] values, int index, String[] settings) {
@@ -1153,14 +1199,15 @@ public final class MainActivity extends Activity {
                     read();
                 });
                 if (writable) {
-                addAction(panel, "New Folder", null, v -> prompt("Folder name", "", "mkdir"));
-                addAction(panel, "Import File", null, v -> pick(IMPORT_FILE, null));
-                addAction(panel, "Extract ZIP Here", null, v -> pick(IMPORT_ZIP, null));
-                if (source != null) {
-                    addAction(panel, "Paste " + new File(source).getName(), null,
-                        v -> prompt("Paste as", new File(source).getName(), operation));
-                    addAction(panel, "Cancel Paste", null, v -> { source = null; read(); });
-                }
+                    addAction(panel, "New Folder", null, v -> prompt("Folder name", "", "mkdir"));
+                    addAction(panel, "Import File", null, v -> pick(IMPORT_FILE, null));
+                    addAction(panel, "Import Folder", null, v -> pick(IMPORT_TREE, null));
+                    addAction(panel, "Extract ZIP Here", null, v -> pick(IMPORT_ZIP, null));
+                    if (source != null) {
+                        addAction(panel, "Paste " + new File(source).getName(), null,
+                            v -> prompt("Paste as", new File(source).getName(), operation));
+                        addAction(panel, "Cancel Paste", null, v -> { source = null; read(); });
+                    }
                 }
             }
             if (rows.length == 0 && message == null) addAppDetail(panel, snapshots ? "No backups" : "Empty folder");
@@ -1206,7 +1253,8 @@ public final class MainActivity extends Activity {
                 try {
                     if (uri != null) {
                         temp = new File(getCacheDir(), UUID.randomUUID().toString());
-                        if (!op.equals("export")) copyArchive(getContentResolver().openInputStream(uri), temp);
+                        if (other.equals("folder")) stageTree(uri, DocumentsContract.getTreeDocumentId(uri), temp, 0, new int[]{50000});
+                        else if (!op.equals("export")) copyArchive(getContentResolver().openInputStream(uri), temp);
                     }
                     if (writing || uri != null) NativeRuntime.nativeAppFiles(op, deviceDataPath(), appDataStorage(), id,
                         item, temp == null ? other : temp.getAbsolutePath());
@@ -1219,7 +1267,7 @@ public final class MainActivity extends Activity {
                         }
                     }
                 } catch (IOException | RuntimeException problem) { error = problem.toString(); }
-                finally { if (temp != null) temp.delete(); }
+                finally { if (temp != null) discardStage(temp); }
                 String failure = error;
                 try {
                     String[] rows = NativeRuntime.nativeAppFiles(version != null ? "settings" : snapshots ? "backups" : "list",

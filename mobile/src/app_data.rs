@@ -659,6 +659,9 @@ mod tests {
                 .join(ID)
                 .join("Second/Library"),
         )?;
+        let remaining = call("backups", "")?;
+        assert_eq!(remaining.len(), 4);
+        assert_eq!(remaining[1], "First");
         assert!(call("restore", "Second").is_err());
         assert_eq!(fs::read(save)?, b"one");
         Ok(())
