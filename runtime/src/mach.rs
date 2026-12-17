@@ -2087,6 +2087,62 @@ mod tests {
     }
 
     #[test]
+    fn minecraft_replacing_the_camera_finger_does_not_wait_for_its_last_frame() {
+        use crate::input::{Input, TouchPhase};
+        let mut mach = Mach::new(true);
+        let port = mach.allocate_receive().unwrap();
+        mach.services.insert(b"PurpleSystemAppPort".to_vec(), port);
+        let mut input = Input::for_application(Some("com.mojang.minecraftpe"));
+        let start = Instant::now();
+        // Keep the movement control pressed while lifting and landing the camera
+        // finger. The game hasn't presented the last drag when the next one starts.
+        for (ms, id, phase, y) in [
+            (0, 0, TouchPhase::Down, 100.0),
+            (1, 1, TouchPhase::Down, 355.0),
+            (18, 1, TouchPhase::Move, 360.0),
+            (19, 1, TouchPhase::Up, 360.0),
+            (24, 2, TouchPhase::Down, 355.0),
+            (41, 2, TouchPhase::Move, 358.0),
+        ] {
+            let now = start + Duration::from_millis(ms);
+            assert!(input.finger_touch(id, phase, 190.0, y, Some(now)));
+            input.deliver_at(&mut mach, now);
+            assert!(mach.replies.get_mut(&port).unwrap().messages.pop_front().is_some(), "{ms} ms");
+        }
+    }
+
+    #[test]
+    fn minecraft_lifting_one_of_two_moving_fingers_preserves_the_other_frame_wait() {
+        use crate::input::{Input, TouchPhase};
+        let mut mach = Mach::new(true);
+        let port = mach.allocate_receive().unwrap();
+        mach.services.insert(b"PurpleSystemAppPort".to_vec(), port);
+        let mut input = Input::for_application(Some("com.mojang.minecraftpe"));
+        let now = Instant::now();
+        for (id, y) in [(0, 100.0), (1, 350.0)] {
+            assert!(input.finger_touch(id, TouchPhase::Down, 190.0, y, Some(now)));
+        }
+        input.deliver_at(&mut mach, now);
+        assert_eq!(mach.replies[&port].messages.len(), 2);
+        mach.replies.get_mut(&port).unwrap().messages.clear();
+        for (id, y) in [(0, 110.0), (1, 360.0)] {
+            assert!(input.finger_touch(id, TouchPhase::Move, 190.0, y, Some(now)));
+        }
+        input.deliver_at(&mut mach, now);
+        assert_eq!(mach.replies[&port].messages.len(), 1);
+        mach.replies.get_mut(&port).unwrap().messages.clear();
+        assert!(input.finger_touch(0, TouchPhase::Up, 190.0, 110.0, Some(now)));
+        input.deliver_at(&mut mach, now);
+        assert!(mach.replies.get_mut(&port).unwrap().messages.pop_front().is_some());
+        assert!(input.finger_touch(1, TouchPhase::Move, 190.0, 363.0, Some(now)));
+        input.deliver_at(&mut mach, now + Duration::from_millis(10));
+        assert!(mach.input_queue_empty());
+        assert!(input.finish_move());
+        input.deliver_at(&mut mach, now + Duration::from_millis(11));
+        assert_eq!(mach.replies[&port].messages.len(), 1);
+    }
+
+    #[test]
     fn a_move_waits_for_the_guest_and_then_carries_the_latest_position() {
         use crate::input::{Input, TouchPhase};
 
