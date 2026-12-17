@@ -69,6 +69,10 @@ tools/game-play.sh build/play/peggle quit
 
 `GAME_LANGUAGE=zh-Hans` in the environment opens the game with that language first in the guest's list; the Home screen stays in English.
 
+For a cold restart test, set `GAME_DATA` to a new path outside the firmware and the session folder. This starts the app directly. Quit, start a second session with the same data path and check that the game loads the save. Use a dedicated test volume because the app can change its contents. Leave `GAME_LANGUAGE` and `GAME_HOME` unset in this mode.
+
+Set `PQ_TRACE_FILES=1` to log failed guest file operations, including writes, renames and directory creation. Missing optional files are common on first launch. Compare a new save with a second launch before diagnosing an import failure.
+
 The commands are `tap X Y`, `hold X Y MS`, `swipe X1 Y1 X2 Y2 MS`, `wait MS`, `turn none|cw|ccw` and `quit`, in points of the 320 by 480 screen. After each one `screen.png` in the session folder is the current picture, and `shots/` keeps them all. The game only runs during a command, but its clock is the Mac's, so the time between commands passes for it in one jump: puzzle and turn-based games play well this way, games that need quick reactions do not.
 
 On 2026-12-12 ten games were played this way with 0.6.2, each through its second level: Angry Birds 3.2.0, Bejeweled 2, Cut the Rope 2.2.2, Flow Free 1.9, Peggle 1.6, Plants vs Zombies 1.9, Trainyard 1.16, Unblock Me 1.5.0, Where's My Water? Free 1.0.2 and World of Goo 1.5. Nine did. World of Goo quit after its first level in about one run of seven; that is fixed in 0.6.3 (48 replays of the same taps without a quit).

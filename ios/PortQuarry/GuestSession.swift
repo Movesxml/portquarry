@@ -527,8 +527,12 @@ final class GuestSession: ObservableObject {
                     let began = Date()
                     for step in 1...steps {
                         if timed { Thread.sleep(until: began.addingTimeInterval(duration * Double(step) / Double(steps))) }
-                        touch("move", values[0] + (values[2] - values[0]) * step / steps,
-                              values[1] + (values[3] - values[1]) * step / steps)
+                        // Preserve fractional points like UITouch. Rounding to whole points
+                        // here turns a slow pan into several frames at the same position.
+                        let fraction = CGFloat(step) / CGFloat(steps)
+                        let x = CGFloat(values[0]) + (CGFloat(values[2]) - CGFloat(values[0])) * fraction
+                        let y = CGFloat(values[1]) + (CGFloat(values[3]) - CGFloat(values[1])) * fraction
+                        DispatchQueue.main.sync { self.touch("move", x: x, y: y) }
                         if !timed { Thread.sleep(until: began.addingTimeInterval(Double(step) / 60)) }
                     }
                     if !timed { Thread.sleep(forTimeInterval: 0.6) }

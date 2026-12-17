@@ -23,16 +23,43 @@ const INTERNET_KEY: &[&str] = &["acct", "sdmn", "srvr", "ptcl", "atyp", "port", 
 pub(crate) struct Keychain {
     items: Vec<Dictionary>,
     file: Option<PathBuf>,
+    default_group: Option<Value>,
+}
+
+fn supply_group(item: &mut Dictionary, default: Option<&Value>) {
+    if let Some(group) = default {
+        if !item.contains_key("agrp") {
+            item.insert("agrp".into(), group.clone());
+        }
+    }
 }
 
 impl Keychain {
+    /// Games read the first component of kSecAttrAccessGroup to identify their
+    /// app prefix. Use a stable guest-only prefix even for unsigned imports.
+    pub(crate) fn for_application(identifier: Option<&str>, file: Option<PathBuf>) -> Self {
+        let mut keychain = Self {
+            default_group: identifier.map(|id| format!("PORTQUARRY.{id}").into()),
+            ..Self::default()
+        };
+        if let Some(file) = file {
+            keychain.keep_in(file);
+        }
+        keychain
+    }
+
     /// Keeps the items in `file` from now on, starting with those already in it.
-    pub(crate) fn keep_in(&mut self, file: PathBuf) {
+    fn keep_in(&mut self, file: PathBuf) {
         self.items = Value::from_file(&file)
             .ok()
             .and_then(Value::into_array)
             .map(|items| items.into_iter().filter_map(Value::into_dictionary).collect())
             .unwrap_or_default();
+        // Older volumes have items with no group. Supply it in memory so a read
+        // does not rewrite an existing save, and explicit queries also match.
+        for item in &mut self.items {
+            supply_group(item, self.default_group.as_ref());
+        }
         self.file = Some(file);
     }
 
@@ -67,6 +94,7 @@ impl Keychain {
     fn add(&mut self, mut item: Dictionary) -> Result<Option<Value>, i32> {
         let wanted = wanted(&item);
         item.retain(|key, _| stored(key));
+        supply_group(&mut item, self.default_group.as_ref());
         let key = identity(&item);
         if self.items.iter().any(|other| identity(other) == key) {
             return Err(ERR_SEC_DUPLICATE_ITEM);
@@ -220,7 +248,59 @@ mod tests {
         let found = found.as_array().unwrap();
         assert_eq!(found.len(), 2);
         assert!(found[0].as_dictionary().unwrap().get("v_Data").is_none());
-        assert_eq!(found[1].as_dictionary().unwrap().get("acct"), Some(&Value::from("b")));
+        assert_eq!(
+            found[1].as_dictionary().unwrap().get("acct"),
+            Some(&Value::from("b"))
+        );
+    }
+
+    #[test]
+    fn imported_apps_have_distinct_default_groups_and_keep_explicit_groups() {
+        for id in ["test.one", "test.two"] {
+            let mut chain = Keychain::for_application(Some(id), None);
+            let mut query = account("player");
+            query.push(("r_Attributes", true.into()));
+            let added = chain.request(0, &list(&query)).unwrap().unwrap();
+            let group = Value::from(format!("PORTQUARRY.{id}"));
+            assert_eq!(added.as_dictionary().unwrap().get("agrp"), Some(&group));
+            query.push(("agrp", group));
+            assert_eq!(chain.request(1, &list(&query)), Ok(Some(added)));
+            assert_eq!(chain.request(0, &list(&query)), Err(ERR_SEC_DUPLICATE_ITEM));
+            query.pop();
+            query.push(("agrp", "OTHER.group".into()));
+            let explicit = chain.request(0, &list(&query)).unwrap().unwrap();
+            assert_eq!(
+                explicit.as_dictionary().unwrap()["agrp"].as_string(),
+                Some("OTHER.group")
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_items_gain_the_default_group_without_rewriting_on_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("items.plist");
+        let mut legacy = Keychain::default();
+        legacy.keep_in(path.clone());
+        let mut item = account("saved");
+        item.push(("v_Data", Value::Data(vec![42])));
+        legacy.request(0, &list(&item)).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let mut chain = Keychain::for_application(Some("test.game"), Some(path.clone()));
+        let mut query = account("saved");
+        query.push(("agrp", "PORTQUARRY.test.game".into()));
+        query.push(("r_Data", true.into()));
+        assert_eq!(
+            chain.request(1, &list(&query)),
+            Ok(Some(Value::Data(vec![42])))
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        chain.request(0, &list(&account("second"))).unwrap();
+        let mut reopened = Keychain::for_application(Some("test.game"), Some(path));
+        assert_eq!(
+            reopened.request(1, &list(&query)),
+            Ok(Some(Value::Data(vec![42])))
+        );
     }
 
     #[test]

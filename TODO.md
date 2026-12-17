@@ -1,25 +1,12 @@
 # TODO
 
-Updated for 0.7.0 (2026-12-16).
+Updated for 0.7.1 (2026-12-17).
 
-## Open issues (2026-12-16)
+## Open issues
 
-Ten issues are open.
-
-To work on:
-
-- [ ] [#92](https://github.com/atomsprout/portquarry/issues/92) and [#81](https://github.com/atomsprout/portquarry/issues/81): no network for the guest when PortQuarry runs inside LiveContainer. The reporter of #81 said on 2026-12-13 that #92 is the same problem: without the local network permission the guest cannot reach the internet. Both reports have replies. LiveContainer verification is still pending.
-- [ ] [#66](https://github.com/atomsprout/portquarry/issues/66): Retest the original `com.sega.sonic1` build and other devices with 0.6.10. The Flappy Bird half was fixed in 0.5.36.
-- [ ] [#91](https://github.com/atomsprout/portquarry/issues/91): virtual jailbreak (root mode, file browser, tweaks, .deb). Not started; see "Planned: virtual jailbreak".
-
-Waiting on reporters:
-
-- [ ] [#102](https://github.com/atomsprout/portquarry/issues/102) reports a missing particle effect in Fix-It. Asked for reproduction details.
-- [ ] [#100](https://github.com/atomsprout/portquarry/issues/100) reports uneven Minecraft camera movement. Asked for the game version, device and JIT setting.
-- [ ] [#89](https://github.com/atomsprout/portquarry/issues/89): no music from the Home screen with Where's My Water? 1.0.2 (paid). Free 1.0.2 plays on an iPhone 11 with 0.6.5.
-- [ ] [#67](https://github.com/atomsprout/portquarry/issues/67): no sound in Sonic 1 and Minecraft PE. Asked for a retest with 0.6.5.
-- [ ] [#36](https://github.com/atomsprout/portquarry/issues/36): entity lighting in Minecraft PE 0.8.0 and later. Waiting for a retest.
-- [ ] [#2](https://github.com/atomsprout/portquarry/issues/2): slow on the iPhone 16 Pro Max. Waiting for a retest.
+- [0.7.1](https://github.com/atomsprout/portquarry/milestone/1) tracks game compatibility, including Shadow Fight 2 save loading, Geometry Dash startup, Minecraft lighting and camera movement, audio and performance.
+- [0.8.0](https://github.com/atomsprout/portquarry/milestone/2) tracks guest file management, backups, language, per-app settings and LiveContainer networking.
+- [#92](https://github.com/atomsprout/portquarry/issues/92) was closed as a duplicate of [#81](https://github.com/atomsprout/portquarry/issues/81). LiveContainer verification is pending.
 
 ## Done in 0.6.6
 

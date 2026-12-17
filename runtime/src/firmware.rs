@@ -258,10 +258,15 @@ impl Firmware {
             .canonicalize()?;
         let destination = parent.join(name);
         self.check_data_location(&destination)?;
-        if let Err(error) = destination.symlink_metadata() {
-            if error.kind() != io::ErrorKind::NotFound {
-                return Err(error);
-            }
+        // Hosts may reserve an empty directory before first launch. Treating it as a
+        // pre-container installation skips the firmware defaults and all IPA backups.
+        // initialize publishes by rename, so a concurrent nonempty volume always wins.
+        let fresh = match destination.symlink_metadata() {
+            Ok(info) => info.is_dir() && destination.read_dir()?.next().transpose()?.is_none(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => true,
+            Err(error) => return Err(error),
+        };
+        if fresh {
             let source = match resolve(&self.root, Path::new("/private/var"), true) {
                 Ok(path) => Some(path),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => None,

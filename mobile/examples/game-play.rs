@@ -18,6 +18,9 @@
 //! GAME_LANGUAGE=zh-Hans opens the app with that language first in the guest's list.
 //! GAME_HOME=1 stays on the first Home screen page instead, to open the built-in apps.
 //!
+//! GAME_DATA points to a dedicated test data directory for direct launches. Reuse it on
+//! the next run to check that the game can open its saves after a cold restart.
+//!
 //! The guest's clock advances with the host's, so an app sees the time between commands pass
 //! at once, even after the guest changes its date or time.
 
@@ -49,8 +52,20 @@ fn main() -> io::Result<()> {
     fs::create_dir_all(output.join("shots"))?;
     let scratch = tempfile::Builder::new().prefix("device-").tempdir_in(output)?;
     let network = std::env::var_os("SURVEY_NETWORK").is_some_and(|value| value == "1");
-    let mut device =
-        Device::unlocked_with_network(root, output, scratch.path(), &[package.to_owned()], None, network)?;
+    let data = std::env::var_os("GAME_DATA");
+    let mut device = if let Some(data) = &data {
+        if std::env::var_os("GAME_HOME").is_some() || std::env::var_os("GAME_LANGUAGE").is_some() {
+            return Err(io::Error::other("GAME_DATA requires a direct launch without GAME_HOME or GAME_LANGUAGE"));
+        }
+        portquarry_runtime::set_uikit_window_server(std::env::var_os("PQ_BITMAP_CAPTURE").is_none());
+        let session = portquarry_mobile::GuestSession::open_application(
+            root, package, scratch.path(), Path::new(data), network, false,
+        )?;
+        let log = std::env::var_os("PQ_GUEST_LOG").map(File::create).transpose()?.map(BufWriter::new);
+        Device { session, frame: None, output: output.to_owned(), log }
+    } else {
+        Device::unlocked_with_network(root, output, scratch.path(), &[package.to_owned()], None, network)?
+    };
     // GAME_LANGUAGE (zh-Hans, ja, ...) is the language the app finds when it starts. The Home
     // screen, already running, stays in English.
     if let Ok(language) = std::env::var("GAME_LANGUAGE") {
@@ -62,7 +77,9 @@ fn main() -> io::Result<()> {
         global.insert("AppleLanguages".into(), plist::Value::Array(vec![language.into(), "en".into()]));
         plist::Value::Dictionary(global).to_file_binary(&path).map_err(io::Error::other)?;
     }
-    if std::env::var_os("GAME_HOME").is_some_and(|value| value == "1") {
+    if data.is_some() {
+        device.run(Duration::from_secs(10))?;
+    } else if std::env::var_os("GAME_HOME").is_some_and(|value| value == "1") {
         device.run(Duration::from_secs(2))?;
     } else {
         device.drag((280.0, 250.0), (40.0, 250.0), 20)?;
