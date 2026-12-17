@@ -1,6 +1,6 @@
 //! ARM executable and dynamic linker images from legacy iOS firmware.
 
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read};
 use std::ops::Range;
 use std::path::Path;
 
@@ -62,12 +62,17 @@ fn arm_slice(bytes: &[u8]) -> io::Result<Range<usize>> {
         return Err(invalid("truncated universal architecture table"));
     }
     let table = &bytes[8..8 + 20 * count];
+    select_arm(table, bytes.len())
+}
+
+fn select_arm(table: &[u8], length_bytes: usize) -> io::Result<Range<usize>> {
+    let be_word = |bytes: &[u8], offset| word(bytes, offset).swap_bytes();
     for subtype in [ARM_V7, ARM_V6] {
         for arch in table.as_chunks::<20>().0 {
             if be_word(arch, 0) == CPU_ARM && be_word(arch, 4) & 0xffffff == subtype {
                 let start = be_word(arch, 8) as usize;
                 let length = be_word(arch, 12) as usize;
-                if start > bytes.len() || length > bytes.len() - start {
+                if start > length_bytes || length > length_bytes - start {
                     return Err(invalid("truncated ARM slice"));
                 }
                 return Ok(start..start + length);
@@ -75,6 +80,74 @@ fn arm_slice(bytes: &[u8]) -> io::Result<Range<usize>> {
         }
     }
     Err(invalid("universal binary has no ARMv6 or ARMv7 slice"))
+}
+
+fn check_cryptid(command: &[u8]) -> io::Result<()> {
+    if command.len() < 20 {
+        return Err(invalid("truncated LC_ENCRYPTION_INFO"));
+    }
+    if word(command, 16) != 0 {
+        return Err(invalid("This IPA is encrypted. Choose an unencrypted ARMv6 or ARMv7 IPA to run it in PortQuarry."));
+    }
+    Ok(())
+}
+
+/// Inspect only the selected slice's load commands, without unpacking the game.
+pub fn check_encryption(mut reader: impl Read, length: usize) -> io::Result<()> {
+    let mut header = [0; HEADER_SIZE];
+    reader.read_exact(&mut header[..8])?;
+    let size = if header.starts_with(&0xcafebabe_u32.to_be_bytes()) {
+        let count = word(&header, 4).swap_bytes() as usize;
+        if count > 128 {
+            return Err(invalid("too many universal architectures"));
+        }
+        let mut table = vec![0; 20 * count];
+        reader.read_exact(&mut table)?;
+        let slice = select_arm(&table, length)?;
+        let skip = slice.start.checked_sub(8 + table.len())
+            .ok_or_else(|| invalid("overlapping ARM slice"))?;
+        io::copy(&mut reader.by_ref().take(skip as u64), &mut io::sink())?;
+        reader.read_exact(&mut header)?;
+        slice.len()
+    } else {
+        reader.read_exact(&mut header[8..])?;
+        length
+    };
+    if word(&header, 0) != 0xfeedface || word(&header, 4) != CPU_ARM
+        || !matches!(word(&header, 8) & 0xffffff, ARM_V6 | ARM_V7)
+    {
+        return Err(invalid("expected a 32-bit ARMv6 or ARMv7 Mach-O"));
+    }
+    let bytes = word(&header, 20) as usize;
+    if bytes > 4 * 1024 * 1024 || HEADER_SIZE + bytes > size {
+        return Err(invalid("invalid load command length"));
+    }
+    let mut buffer = vec![0; bytes];
+    reader.read_exact(&mut buffer)?;
+    let mut commands = buffer.as_slice();
+    for _ in 0..word(&header, 16) {
+        next_command(&mut commands)?;
+    }
+    if !commands.is_empty() {
+        return Err(invalid("load command count does not match its declared size"));
+    }
+    Ok(())
+}
+
+fn next_command<'a>(commands: &mut &'a [u8]) -> io::Result<&'a [u8]> {
+    if commands.len() < 8 {
+        return Err(invalid("truncated load command"));
+    }
+    let size = word(commands, 4) as usize;
+    if size < 8 || !size.is_multiple_of(4) || size > commands.len() {
+        return Err(invalid("invalid load command size"));
+    }
+    let (command, rest) = commands.split_at(size);
+    *commands = rest;
+    if word(command, 0) == 0x21 {
+        check_cryptid(command)?;
+    }
+    Ok(command)
 }
 
 impl Image {
@@ -115,16 +188,9 @@ impl Image {
         let mut main_offset = None;
         let mut symbols = None;
         for _ in 0..count {
-            if commands.len() < 8 {
-                return Err(invalid("truncated load command"));
-            }
-            let kind = word(commands, 0);
-            let size = word(commands, 4) as usize;
-            if size < 8 || !size.is_multiple_of(4) || size > commands.len() {
-                return Err(invalid("invalid load command size"));
-            }
-            let command = &commands[..size];
-            commands = &commands[size..];
+            let command = next_command(&mut commands)?;
+            let size = command.len();
+            let kind = word(command, 0);
             match kind {
                 1 => {
                     if let Some(segment) = parse_segment(command, data.len())? {
@@ -159,9 +225,6 @@ impl Image {
                     main_offset = Some(u64::from_le_bytes(command[8..16].try_into().unwrap()));
                 }
                 0xe => interpreter = Some(interpreter_path(command)?),
-                0x21 if size < 20 || word(command, 16) != 0 => {
-                    return Err(invalid("invalid or encrypted LC_ENCRYPTION_INFO"));
-                }
                 _ => {}
             }
         }

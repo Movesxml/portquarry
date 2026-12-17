@@ -773,8 +773,12 @@ final class GuestSession: ObservableObject {
                 // Copy beside the target first, so a failed copy leaves an app of the same name in place.
                 let partial = directory.appendingPathComponent(".\(UUID().uuidString).partial")
                 defer { try? manager.removeItem(at: partial) }
-                if !moving || (try? manager.moveItem(at: readable, to: partial)) == nil {
-                    try manager.copyItem(at: readable, to: partial)
+                try manager.copyItem(at: readable, to: partial)
+                if target.pathExtension == "ipa" {
+                    var error = [CChar](repeating: 0, count: 1024)
+                    guard pq_validate_ipa(partial.path, &error, error.count) else {
+                        throw ApplicationFileError(errorDescription: String(cString: error))
+                    }
                 }
                 if manager.fileExists(atPath: target.path) {
                     _ = try manager.replaceItemAt(target, withItemAt: partial)
@@ -785,8 +789,9 @@ final class GuestSession: ObservableObject {
             }
         }
         if let coordinationError { throw coordinationError }
+        let installed = try result.get()
         if moving { try? manager.removeItem(at: source) }
-        return try result.get()
+        return installed
     }
 
     private static func applicationFileName(_ file: URL) throws -> String {

@@ -963,6 +963,7 @@ public final class MainActivity extends Activity {
                 File staging = new File(directory, ".adding-" + System.nanoTime());
                 try {
                     copyArchive(getContentResolver().openInputStream(uri), staging);
+                    NativeRuntime.nativeValidateIpa(staging.getAbsolutePath());
                     if (!staging.renameTo(target)) throw new IOException("Cannot save the imported app");
                 } finally {
                     if (staging.exists() && !staging.delete()) Log.w(TAG, "Unable to remove a partial import");

@@ -57,9 +57,12 @@ impl TouchInbox {
         let now = Instant::now();
         let touch = HostTouch { finger, phase, x, y, time: now.checked_sub(age).unwrap_or(now) };
         let mut touches = self.lock();
-        match touches.iter_mut().rev().find(|last| last.finger == finger) {
+        // Never move a sample ahead of another finger landing or lifting.
+        match touches.iter_mut().rev()
+            .take_while(|last| last.phase == TouchPhase::Move)
+            .find(|last| last.finger == finger) {
             // The guest only needs the finger's latest position.
-            Some(last) if phase == TouchPhase::Move && last.phase == phase => *last = touch,
+            Some(last) if phase == TouchPhase::Move => *last = touch,
             _ => touches.push_back(touch),
         }
         drop(touches);
@@ -186,6 +189,16 @@ mod tests {
         let taken: Vec<_> = inbox.take().into_iter().map(|touch| (touch.phase as u32, touch.x)).collect();
         assert_eq!(taken, [(1, 1.0), (2, 3.5), (6, 4.0), (1, 5.0), (2, 6.0)]);
         assert!(inbox.take().is_empty());
+    }
+
+    #[test]
+    fn a_new_finger_separates_move_samples() {
+        let inbox = TouchInbox::default();
+        inbox.post(1, TouchPhase::Move, 1.0, 10.0, Duration::ZERO);
+        inbox.post(2, TouchPhase::Down, 2.0, 10.0, Duration::ZERO);
+        inbox.post(1, TouchPhase::Move, 3.0, 10.0, Duration::ZERO);
+        let positions: Vec<_> = inbox.take().into_iter().map(|touch| touch.x).collect();
+        assert_eq!(positions, [1.0, 2.0, 3.0]);
     }
 
     #[test]

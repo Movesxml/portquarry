@@ -67,6 +67,27 @@ pub(crate) fn details(package: &Path) -> io::Result<plist::Dictionary> {
         .into_dictionary().ok_or_else(|| invalid("the Info.plist is not a dictionary"))
 }
 
+#[cfg(any(test, target_os = "ios", target_os = "android"))]
+pub(crate) fn validate_ipa(package: &Path) -> io::Result<()> {
+    let info = details(package)?;
+    let executable = info.get("CFBundleExecutable").and_then(plist::Value::as_string)
+        .ok_or_else(|| invalid("missing CFBundleExecutable"))?;
+    let mut archive = ZipArchive::new(BufReader::new(File::open(package)?))?;
+    for index in 0..archive.len() {
+        let entry = archive.by_index_data(index)?;
+        let path = checked_path(&entry)?;
+        let Some((_, relative)) = payload_entry(&path) else { continue };
+        if relative == Path::new(executable) && !entry.is_symlink() && !entry.is_dir() {
+            if entry.size() > MAX_EXPANDED {
+                return Err(invalid("the application executable is too large"));
+            }
+            let length = entry.size() as usize;
+            return portquarry_runtime::macho::check_encryption(archive.by_index(index)?, length);
+        }
+    }
+    Err(invalid("missing application executable"))
+}
+
 pub(crate) fn unpack(ipa: &Path, scratch: &Path) -> io::Result<(TempDir, PathBuf, Backup)> {
     unpack_file(File::open(ipa)?, scratch)
 }
@@ -200,6 +221,36 @@ mod tests {
     use std::io::Write;
     use zip::write::SimpleFileOptions;
     use zip::ZipWriter;
+
+    #[test]
+    fn import_checks_the_selected_executable_before_installing() -> io::Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let source = scratch.path().join(".partial");
+        let binary = |cryptid: u32| {
+            [0xfeedface, 12, 9, 2, 1, 20, 0, 0x21, 20, 0, 0, cryptid]
+                .into_iter().flat_map(u32::to_le_bytes).collect::<Vec<_>>()
+        };
+        let check = |bytes: &[u8]| -> io::Result<()> {
+            let mut zip = ZipWriter::new(File::create(&source)?);
+            zip.start_file("Payload/Game.app/Info.plist", SimpleFileOptions::default())?;
+            zip.write_all(b"<plist><dict><key>CFBundleExecutable</key><string>Play</string></dict></plist>")?;
+            zip.start_file("Payload/Game.app/Play", SimpleFileOptions::default())?;
+            zip.write_all(bytes)?;
+            zip.finish()?;
+            validate_ipa(&source)
+        };
+        check(&binary(0))?;
+        assert!(check(&binary(1)).unwrap_err().to_string().contains("IPA is encrypted"));
+        assert!(!check(&binary(1)[..47]).unwrap_err().to_string().contains("encrypted"));
+        let mut fat: Vec<_> = [0xcafebabe, 2, 12, 6, 48, 48, 0, 12, 9, 96, 48, 0]
+            .into_iter().flat_map(u32::to_be_bytes).collect();
+        fat.extend(binary(1));
+        fat.extend(binary(0));
+        check(&fat)?;
+        fat[140] = 1;
+        assert!(check(&fat).unwrap_err().to_string().contains("IPA is encrypted"));
+        Ok(())
+    }
 
     #[test]
     fn the_session_directory_contains_only_the_selected_app() -> io::Result<()> {

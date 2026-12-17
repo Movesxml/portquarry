@@ -14,6 +14,7 @@ final class NativeRuntime {
         void update(int stage, double fraction);
     }
 
+    static native void nativeValidateIpa(String application) throws IOException;
     static native void nativeImport(int fd, String destination) throws IOException;
     static native void nativeInstallIpsw(int fd, String key, String destination, String scratch,
                                          InstallProgress progress) throws IOException;

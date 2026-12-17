@@ -2058,6 +2058,35 @@ mod tests {
     }
 
     #[test]
+    fn minecraft_can_take_a_new_sample_after_an_early_frame() {
+        use crate::input::{Input, TouchPhase};
+        let mut mach = Mach::new(true);
+        let port = mach.allocate_receive().unwrap();
+        mach.services.insert(b"PurpleSystemAppPort".to_vec(), port);
+        let mut input = Input::for_application(Some("com.mojang.minecraftpe"));
+        let start = Instant::now();
+        let take = |mach: &mut Mach| mach.replies.get_mut(&port).unwrap().messages.pop_front();
+        for (phase, x) in [(TouchPhase::Down, 10.0), (TouchPhase::Move, 12.0)] {
+            assert!(input.touch(phase, x, 100.0, Some(start)));
+            input.deliver_at(&mut mach, start);
+            assert!(take(&mut mach).is_some());
+        }
+        assert!(!input.finish_idle_move());
+        let early = start + Duration::from_millis(11);
+        assert!(input.touch(TouchPhase::Move, 14.0, 100.0, Some(early)));
+        input.deliver_at(&mut mach, early);
+        assert!(mach.input_queue_empty());
+        input.finish_move();
+        input.deliver_at(&mut mach, early);
+        assert!(take(&mut mach).is_some());
+        assert!(input.touch(TouchPhase::Move, 16.0, 100.0, Some(early)));
+        input.deliver_at(&mut mach, early + Duration::from_millis(17));
+        assert!(mach.input_queue_empty());
+        input.deliver_at(&mut mach, early + Duration::from_millis(33));
+        assert!(take(&mut mach).is_some());
+    }
+
+    #[test]
     fn a_move_waits_for_the_guest_and_then_carries_the_latest_position() {
         use crate::input::{Input, TouchPhase};
 

@@ -1,10 +1,10 @@
 # TODO
 
-Updated for 0.6.11 (2026-12-15).
+Updated for 0.7.0 (2026-12-16).
 
-## Open issues (2026-12-15)
+## Open issues (2026-12-16)
 
-No pull request is open. Eight issues are.
+Ten issues are open.
 
 To work on:
 
@@ -14,9 +14,11 @@ To work on:
 
 Waiting on reporters:
 
+- [ ] [#102](https://github.com/atomsprout/portquarry/issues/102) reports a missing particle effect in Fix-It. Asked for reproduction details.
+- [ ] [#100](https://github.com/atomsprout/portquarry/issues/100) reports uneven Minecraft camera movement. Asked for the game version, device and JIT setting.
 - [ ] [#89](https://github.com/atomsprout/portquarry/issues/89): no music from the Home screen with Where's My Water? 1.0.2 (paid). Free 1.0.2 plays on an iPhone 11 with 0.6.5.
 - [ ] [#67](https://github.com/atomsprout/portquarry/issues/67): no sound in Sonic 1 and Minecraft PE. Asked for a retest with 0.6.5.
-- [ ] [#36](https://github.com/atomsprout/portquarry/issues/36): multi-touch and entity lighting in Minecraft PE. Waiting for a retest.
+- [ ] [#36](https://github.com/atomsprout/portquarry/issues/36): entity lighting in Minecraft PE 0.8.0 and later. Waiting for a retest.
 - [ ] [#2](https://github.com/atomsprout/portquarry/issues/2): slow on the iPhone 16 Pro Max. Waiting for a retest.
 
 ## Done in 0.6.6
@@ -47,6 +49,11 @@ Waiting on reporters:
 - [x] Super Hexagon 1.3 reaches gameplay with landscape controls and AudioQueue output on the Pixel 10 Pro.
 - [x] Translate `glCopyTexImage2D` and `glCopyTexSubImage2D` for OpenGL ES 1.1 and 2.0.
 
+## Done in 0.7.0
+
+- [x] Detect encrypted executables before replacing an imported IPA and show an actionable message.
+- [x] Coalesce Minecraft PE drag samples on the guest pixel grid and keep simultaneous touches ordered. Tested with Minecraft PE 0.7.2 on a Pixel 10 Pro and iPhone 11.
+
 ## Next release
 
 ### Audio
@@ -67,7 +74,7 @@ Waiting on reporters:
 - [ ] Check Compass headings against a real compass, lying flat and tilted. The Pixel 6 and the iPhone 14 both show a live heading; neither has been compared with a real compass.
 - [ ] Turn the phones (iPhone 14, Pixel 6) by hand in InputProbe and watch the gyroscope, device motion's attitude and the magnetometer follow. Lying still, all of them already read right on both.
 - [ ] Turn the phones to landscape and upside down in InputProbe or a tilt game. Face up, the readings, and the rate the guest asks for are already checked on both.
-- [ ] Test two-finger input on the Pixel 6 in Minecraft PE: hold the D-pad with one finger and drag to look with another. adb can't inject two fingers at once, so Android multi-touch has only been tested with one finger.
+- [ ] Test two-finger input on the Pixel 6 in Minecraft PE: hold the D-pad with one finger and drag to look with another. The Pixel 10 Pro check uses scripted two-pointer MotionEvents.
 
 ## Planned: virtual jailbreak
 
