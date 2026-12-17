@@ -527,9 +527,9 @@ impl Process {
                 // The host can turn the network on while the guest runs.
                 mach.install_trust()
                     .ok_or_else(|| io::Error::other("cannot register the guest certificate service"))?;
-                if let Some(file) = firmware.keychain_file() {
-                    mach.keychain.keep_in(file);
-                }
+                mach.keychain = crate::mach::keychain::Keychain::for_application(
+                    identifier, firmware.keychain_file(),
+                );
                 mach.install_privacy(args[0], image.bytes(), photo_client.is_some())
                     .ok_or_else(|| io::Error::other("cannot register the guest privacy service"))?;
                 mach.install_locationd()
