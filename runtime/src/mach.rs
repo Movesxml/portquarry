@@ -2071,6 +2071,7 @@ mod tests {
             input.deliver_at(&mut mach, start);
             assert!(take(&mut mach).is_some());
         }
+        assert!(!input.finish_idle_move());
         let early = start + Duration::from_millis(11);
         assert!(input.touch(TouchPhase::Move, 14.0, 100.0, Some(early)));
         input.deliver_at(&mut mach, early);
@@ -2080,6 +2081,8 @@ mod tests {
         assert!(take(&mut mach).is_some());
         assert!(input.touch(TouchPhase::Move, 16.0, 100.0, Some(early)));
         input.deliver_at(&mut mach, early + Duration::from_millis(17));
+        assert!(mach.input_queue_empty());
+        input.deliver_at(&mut mach, early + Duration::from_millis(33));
         assert!(take(&mut mach).is_some());
     }
 

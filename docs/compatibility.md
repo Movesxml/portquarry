@@ -1,10 +1,10 @@
 # Compatibility
 
-## PortQuarry 0.7.0 (in testing)
+## PortQuarry 0.7.0
 
-**IPA import.** Add App checks the main executable before replacing a saved IPA. If the ARMv7 or ARMv6 slice that PortQuarry would run is encrypted, the app explains which kind of IPA to choose. On a Pixel 10 Pro, the encrypted Minecraft PE 0.1.2 sample displayed the warning and the installed game kept running. All 100 IPAs in the local compatibility set passed the import check.
+**IPA import.** Add App checks the main executable before replacing a saved IPA. If the ARMv7 or ARMv6 slice that PortQuarry would run is encrypted, the app explains which kind of IPA to choose. On a Pixel 10 Pro, the encrypted Minecraft PE 0.1.2 sample displayed the warning and the installed game kept running. An encrypted import under the same filename left the existing IPA byte-for-byte intact. Direct launch on an iPhone 11 reported the encryption error. All 100 IPAs in the local compatibility set passed the import check.
 
-**Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** The next drag sample can reach the guest as soon as a frame finishes. A stationary finger stays in the touch event while the other finger moves. Scripted Android touches on a Pixel 10 Pro with JIT could hold forward and turn together. Panning in both directions worked on the right side of the screen. Dragging back into the movement controls can still interrupt turning even while the guest receives continuous coordinates.
+**Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** The guest receives drag coordinates on its pixel grid. The next drag sample can reach the guest as soon as a frame finishes. A stationary finger stays in the touch event while the other finger moves. We verified simultaneous forward movement and turning with scripted touches on a Pixel 10 Pro with JIT and an iPhone 11 on iOS 26.0.1 without JIT. Panning in both directions worked on the right side of the screen. Dragging back into the movement controls can still interrupt turning even while the guest receives continuous coordinates.
 
 ## PortQuarry 0.6.11
 

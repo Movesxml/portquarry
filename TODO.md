@@ -1,6 +1,6 @@
 # TODO
 
-Preparing 0.7.0 (2026-12-16).
+Updated for 0.7.0 (2026-12-16).
 
 ## Open issues (2026-12-16)
 
@@ -16,7 +16,6 @@ Waiting on reporters:
 
 - [ ] [#102](https://github.com/atomsprout/portquarry/issues/102) reports a missing particle effect in Fix-It. Asked for reproduction details.
 - [ ] [#100](https://github.com/atomsprout/portquarry/issues/100) reports uneven Minecraft camera movement. Asked for the game version, device and JIT setting.
-
 - [ ] [#89](https://github.com/atomsprout/portquarry/issues/89): no music from the Home screen with Where's My Water? 1.0.2 (paid). Free 1.0.2 plays on an iPhone 11 with 0.6.5.
 - [ ] [#67](https://github.com/atomsprout/portquarry/issues/67): no sound in Sonic 1 and Minecraft PE. Asked for a retest with 0.6.5.
 - [ ] [#36](https://github.com/atomsprout/portquarry/issues/36): entity lighting in Minecraft PE 0.8.0 and later. Waiting for a retest.
@@ -49,6 +48,11 @@ Waiting on reporters:
 
 - [x] Super Hexagon 1.3 reaches gameplay with landscape controls and AudioQueue output on the Pixel 10 Pro.
 - [x] Translate `glCopyTexImage2D` and `glCopyTexSubImage2D` for OpenGL ES 1.1 and 2.0.
+
+## Done in 0.7.0
+
+- [x] Detect encrypted executables before replacing an imported IPA and show an actionable message.
+- [x] Coalesce Minecraft PE drag samples on the guest pixel grid and keep simultaneous touches ordered. Tested with Minecraft PE 0.7.2 on a Pixel 10 Pro and iPhone 11.
 
 ## Next release
 

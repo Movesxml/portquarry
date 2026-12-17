@@ -276,6 +276,13 @@ impl Input {
                 self.fingers.last_mut().unwrap()
             }
         };
+        // The guest has two pixels per point. Keep the same pixel grid for
+        // Minecraft's press, drag and release, including slow subpixel drags.
+        let (x, y) = if self.frame_paced_moves && time.is_some() {
+            ((x * 2.0).floor() * 0.5, (y * 2.0).floor() * 0.5)
+        } else {
+            (x, y)
+        };
         // Android reports the position of every pointer when just one moves. A
         // stationary D-pad finger already travels with the moving finger in hand().
         if phase == TouchPhase::Move && time.is_some() && finger.position == (x, y) {
@@ -370,7 +377,7 @@ impl Input {
                 // presentation can miss a whole frame when the renderer runs slightly early.
                 let spacing = match (self.frame_paced_moves, self.drawing_move) {
                     (true, false) => Duration::ZERO,
-                    (true, true) => SHORTEST_PRESS,
+                    (true, true) => Duration::from_millis(33),
                     (false, false) => MOVE_SPACING,
                     (false, true) => MOVE_TIMEOUT,
                 };
@@ -459,7 +466,13 @@ impl Input {
             && mach.input_queue_idle()
     }
 
-    /// The guest presented a frame or ran out of work, so it is ready for the finger's next position.
+    /// An idle game may still be waiting for the next display tick. Keep coalescing
+    /// samples until presentation or a missed frame.
+    pub(crate) fn finish_idle_move(&mut self) -> bool {
+        !self.frame_paced_moves && self.finish_move()
+    }
+
+    /// The guest presented a frame and can take the finger's next position.
     pub(crate) fn finish_move(&mut self) -> bool {
         std::mem::take(&mut self.drawing_move)
     }
@@ -568,6 +581,26 @@ mod tests {
         assert!(input.touch(TouchPhase::Up, 295.0, 180.0, None));
         assert_eq!(input.pending.len(), 256);
         assert!(input.fingers.is_empty());
+    }
+
+    #[test]
+    fn minecraft_coalesces_subpixel_samples_but_keeps_the_release() {
+        let now = Some(Instant::now());
+        let mut input = Input::for_application(Some("com.mojang.minecraftpe"));
+        assert!(input.touch(TouchPhase::Down, 100.1, 240.1, now));
+        assert!(input.touch(TouchPhase::Move, 100.4, 240.4, now));
+        assert!(input.touch(TouchPhase::Move, 100.6, 240.4, now));
+        assert!(input.touch(TouchPhase::Up, 100.6, 240.4, now));
+        let positions: Vec<_> = input.pending.iter().map(|t| (t.phase, t.x)).collect();
+        assert_eq!(positions, [
+            (TouchPhase::Down, 100.0),
+            (TouchPhase::Move, 100.5),
+            (TouchPhase::Up, 100.5),
+        ]);
+        let mut regular = Input::default();
+        assert!(regular.touch(TouchPhase::Down, 100.1, 240.1, now));
+        assert!(regular.touch(TouchPhase::Move, 100.4, 240.4, now));
+        assert_eq!(regular.pending[1].x, 100.4);
     }
 
     #[test]

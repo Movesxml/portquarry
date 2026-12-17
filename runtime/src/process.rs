@@ -3485,7 +3485,7 @@ impl Process {
             if matches!(boundary, Boundary::DaemonSlice(_)) {
                 return Err(io::Error::from(io::ErrorKind::TimedOut));
             }
-            if self.input.finish_move() {
+            if self.input.finish_idle_move() {
                 // The guest handled the last move without a new frame. Send the next one now.
                 continue;
             }
