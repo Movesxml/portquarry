@@ -1131,11 +1131,16 @@ public final class MainActivity extends Activity {
             if (!dialog.isShowing()) return;
             if (request == EXPORT_FILE) { run("export", exportPath, "", uri); return; }
             String name = null;
-            Uri selected = request == IMPORT_TREE
-                ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
-            try (Cursor cursor = getContentResolver().query(selected, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
-            } catch (RuntimeException ignored) {}
+            try {
+                Uri selected = request == IMPORT_TREE
+                    ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
+                try (Cursor cursor = getContentResolver().query(selected, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
+                }
+            } catch (RuntimeException error) {
+                Toast.makeText(MainActivity.this, "Cannot read selected document", Toast.LENGTH_LONG).show();
+                return;
+            }
             if (!validName(name)) {
                 Toast.makeText(MainActivity.this, "Invalid document name", Toast.LENGTH_LONG).show();
                 return;
@@ -1507,7 +1512,7 @@ public final class MainActivity extends Activity {
                     if (!archive.delete()) Log.w(TAG, "Unable to remove the temporary IPA");
                 }
             } catch (SecurityException error) {
-                throw new IOException("Cannot read the selected IPA", error);
+                throw new IOException("Cannot read the selected file", error);
             }
         });
     }
@@ -1601,7 +1606,7 @@ public final class MainActivity extends Activity {
     }
 
     private void copyArchive(InputStream source, File archive) throws IOException {
-        if (source == null) throw new IOException("Cannot read the selected IPA");
+        if (source == null) throw new IOException("Cannot read the selected file");
         try (InputStream input = source; FileOutputStream output = new FileOutputStream(archive)) {
             byte[] buffer = new byte[8192];
             for (int length; (length = input.read(buffer)) != -1; ) output.write(buffer, 0, length);
