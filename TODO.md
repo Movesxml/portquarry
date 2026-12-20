@@ -1,12 +1,14 @@
 # TODO
 
-Updated for 0.7.1 (2026-12-17).
+Updated 2026-12-20.
 
-## Open issues
+## Release plan
 
-- [0.7.1](https://github.com/atomsprout/portquarry/milestone/1) tracks game compatibility, including Shadow Fight 2 save loading, Geometry Dash startup, Minecraft lighting and camera movement, audio and performance.
-- [0.8.0](https://github.com/atomsprout/portquarry/milestone/2) tracks guest file management, backups, language, per-app settings and LiveContainer networking.
-- [#92](https://github.com/atomsprout/portquarry/issues/92) was closed as a duplicate of [#81](https://github.com/atomsprout/portquarry/issues/81). LiveContainer verification is pending.
+- [0.8.0](https://github.com/atomsprout/portquarry/milestone/2) adds [app files, offline resources, named backups and per-app preferences](docs/app-management.md). Keep firmware browsing read-only.
+- [0.8.1](https://github.com/atomsprout/portquarry/milestone/3) prioritizes save reloads and startup crashes. Recheck Shadow Fight 2 after a cold restart and run Sword & Sworcery repeatedly. Roblox, Geometry Dash, Cat Simulator and Octagon need matching builds or diagnostic logs.
+- [0.8.2](https://github.com/atomsprout/portquarry/milestone/4) covers audio, timing and performance. Record the launch route, JIT state, elapsed game time and frame pacing.
+- [0.8.3](https://github.com/atomsprout/portquarry/milestone/5) covers continuous Minecraft camera movement and missing visual effects.
+- [0.9.0](https://github.com/atomsprout/portquarry/milestone/6) tracks guest system capabilities and networking. LiveContainer testing is deferred. The standalone reporter confirmed the fix in [#92](https://github.com/atomsprout/portquarry/issues/92). [#81](https://github.com/atomsprout/portquarry/issues/81) remains open.
 
 ## Done in 0.6.6
 
@@ -20,7 +22,6 @@ Updated for 0.7.1 (2026-12-17).
 ## Done in 0.6.8
 
 - [x] Settings > General > About froze, and setting the date or time by hand crashed Settings (Moves., Telegram, 2026-12-13). Guest clock offset in `runtime/src/wall_clock.rs`, timed's XPC service in `runtime/src/mach/timed.rs`.
-- A modified Fruit Ninja Classic 2.3.0 build quits while loading. Still need its IPA.
 
 ## Done in 0.6.9
 
@@ -41,7 +42,11 @@ Updated for 0.7.1 (2026-12-17).
 - [x] Detect encrypted executables before replacing an imported IPA and show an actionable message.
 - [x] Coalesce Minecraft PE drag samples on the guest pixel grid and keep simultaneous touches ordered. Tested with Minecraft PE 0.7.2 on a Pixel 10 Pro and iPhone 11.
 
-## Next release
+## Done in 0.7.1
+
+- [x] Initialize empty guest data volumes, fix Minecraft camera re-touch, reduce repeated overlay capture in Sonic and assign default keychain groups for imported apps (#107).
+
+## Further checks
 
 ### Audio
 

@@ -14,6 +14,8 @@ struct PortQuarryApp: App {
     private var keepsScreenOn: Bool {
         guard scenePhase == .active else { return false }
         if case .downloading = installer.stage { return true }
+        if case .importing = session.phase { return true }
+        if session.isChangingAppData { return true }
         if guestWantsScreenOn { return true }
         return ProcessInfo.processInfo.environment["PQ_CAPTURE"] != nil
     }
