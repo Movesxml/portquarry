@@ -366,7 +366,7 @@ pub struct Process {
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
     remote_io: Option<crate::remote_io::RemoteIo>,
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
-    can_open_remote_io: bool,
+    remote_io_slice: Option<u32>,
     ui_sounds: crate::ui_sound::UiSounds,
     /// Where AudioServicesCreateSystemSoundID continues to get its URL's path.
     system_sound_stub: Option<u32>,
@@ -713,7 +713,8 @@ impl Process {
             #[cfg(any(target_vendor = "apple", target_os = "android"))]
             remote_io: None,
             #[cfg(any(target_vendor = "apple", target_os = "android"))]
-            can_open_remote_io: crate::remote_io::RemoteIo::supports(image),
+            remote_io_slice: crate::remote_io::RemoteIo::supports(image)
+                .then(|| crate::remote_io::preferred_frames(identifier)),
             ui_sounds: crate::ui_sound::UiSounds::new(true),
             system_sound_stub: None,
             audio_session: None,
@@ -1858,8 +1859,8 @@ impl Process {
             ));
         }
         #[cfg(any(target_vendor = "apple", target_os = "android"))]
-        if self.can_open_remote_io && self.remote_io.is_none() {
-            self.remote_io = crate::remote_io::RemoteIo::install(&mut self.cpu, &mut self.vm, self.sound_enabled);
+        if let (Some(frames), None) = (self.remote_io_slice, &self.remote_io) {
+            self.remote_io = crate::remote_io::RemoteIo::install(&mut self.cpu, &mut self.vm, self.sound_enabled, frames);
         }
         Gles::install(&mut self.cpu);
         self.cpu.breaks.insert(crate::movie::LEGACY_PLAYER_TEARDOWN);
