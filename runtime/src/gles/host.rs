@@ -7,6 +7,10 @@ type Handle = *mut c_void;
 
 /// Live offscreen contexts use the same host backend as the corresponding mobile application.
 pub(super) struct Host {
+    // Resolve the hot draw calls once per library. ES 1 and ES 2 may use
+    // different libraries and ES 1 does not need vertex attributes.
+    pub(super) vertex_attrib_pointer: Option<unsafe extern "C" fn(u32, i32, u32, u8, i32, *const c_void)>,
+    pub(super) draw_arrays: Option<unsafe extern "C" fn(u32, i32, i32)>,
     graphics: Library,
     platform: platform::Backend,
     current: Handle,
@@ -22,12 +26,19 @@ impl Host {
         };
         let graphics = unsafe { Library::new(name) }.map_err(io::Error::other)?;
         let platform = platform::Backend::open(&graphics, api)?;
-        Ok(Self {
+        let mut host = Self {
+            vertex_attrib_pointer: None,
+            draw_arrays: None,
             graphics,
             platform,
             current: ptr::null_mut(),
             api,
-        })
+        };
+        if api == 2 {
+            host.vertex_attrib_pointer = host.symbol(c"glVertexAttribPointer");
+        }
+        host.draw_arrays = host.symbol(c"glDrawArrays");
+        Ok(host)
     }
 
     pub(super) fn create_context(&self, shared: Handle) -> Option<Handle> {
