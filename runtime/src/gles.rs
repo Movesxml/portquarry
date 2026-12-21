@@ -2039,3 +2039,80 @@ fn copy_texture_from_framebuffer() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+#[ignore = "requires a native OpenGL context"]
+fn client_arrays_follow_guest_writes() -> io::Result<()> {
+    use geometry::Operation::{AttributePointer, EnableAttribute};
+    use shader::Operation::{Attach, AttributeBinding, Compile, CreateProgram, CreateShader, Link, Source, Use};
+    use Operation::*;
+    const SP: u32 = 0x1000;
+    const OUT: u32 = 0x1100;
+    const VERTICES: u32 = 0x1200;
+    const COLORS: u32 = 0x1300;
+    const SRC: u32 = 0x1400;
+    let mut gl = Gles::default();
+    let mut cpu = Cpu::new();
+    let mut vm = Vm::default();
+    assert!(cpu.mem.map(SP, 4096, 3));
+    cpu.st.r[15] = 0x36a63234;
+    cpu.st.r[0] = 1;
+    cpu.st.r[2] = 2;
+    assert_eq!(gl.invoke(&mut cpu, &mut vm, 1)?, Some(1));
+    cpu.st.r[15] = 0x36a63ac8;
+    cpu.st.r[2] = 1;
+    assert_eq!(gl.invoke(&mut cpu, &mut vm, 1)?, Some(1));
+    let context = gl.contexts.get_mut(&1).unwrap();
+    let host = gl.hosts[context.host_index].as_ref().unwrap();
+    let mut call = |memory: &mut Memory, op, args| context.call(host, op, args, SP, memory, &mut vm);
+    let mem = &mut cpu.mem;
+    call(mem, GenFramebuffers, [1, OUT, 0, 0])?;
+    let fb = mem.read32(OUT).unwrap();
+    call(mem, BindFramebuffer, [FRAMEBUFFER, fb, 0, 0])?;
+    call(mem, GenRenderbuffers, [1, OUT, 0, 0])?;
+    let rb = mem.read32(OUT).unwrap();
+    call(mem, BindRenderbuffer, [RENDERBUFFER, rb, 0, 0])?;
+    call(mem, RenderbufferStorage, [RENDERBUFFER, 0x8058, 2, 2])?;
+    call(mem, ConnectRenderbuffer, [FRAMEBUFFER, 0x8ce0, RENDERBUFFER, rb])?;
+    call(mem, Viewport, [0, 0, 2, 2])?;
+    let program = call(mem, Shader(CreateProgram), [0; 4])?;
+    for (kind, source) in [
+        (0x8b31, c"attribute vec2 pos; attribute vec4 col; varying vec4 v; void main(){gl_Position=vec4(pos,0.,1.);v=col;}"),
+        (0x8b30, c"varying vec4 v; void main(){gl_FragColor=v;}"),
+    ] {
+        let shader = call(mem, Shader(CreateShader), [kind, 0, 0, 0])?;
+        assert!(mem.write_raw(SRC, source.to_bytes_with_nul()));
+        mem.write32(OUT, SRC).unwrap();
+        call(mem, Shader(Source), [shader, 1, OUT, 0])?;
+        call(mem, Shader(Compile), [shader, 0, 0, 0])?;
+        call(mem, Shader(Attach), [program, shader, 0, 0])?;
+    }
+    for (index, name) in [(0, c"pos"), (1, c"col")] {
+        assert!(mem.write_raw(SRC, name.to_bytes_with_nul()));
+        call(mem, Shader(AttributeBinding), [program, index, SRC, 0])?;
+        call(mem, Geometry(EnableAttribute), [index, 0, 0, 0])?;
+    }
+    call(mem, Shader(Link), [program, 0, 0, 0])?;
+    call(mem, Shader(Use), [program, 0, 0, 0])?;
+    for (i, x) in [-1f32, -1., 3., -1., -1., 3.].into_iter().enumerate() {
+        mem.write32(VERTICES + i as u32 * 4, x.to_bits()).unwrap();
+    }
+    mem.write32(SP + 4, VERTICES).unwrap();
+    call(mem, Geometry(AttributePointer), [0, 2, 0x1406, 0])?;
+    mem.write32(SP + 4, COLORS).unwrap();
+    call(mem, Geometry(AttributePointer), [1, 4, UNSIGNED_BYTE, 1])?;
+    for color in [0xff0000ff, 0xff00ff00] {
+        for i in 0..3 {
+            mem.write32(COLORS + i * 4, color).unwrap();
+        }
+        call(mem, DrawArrays, [4, 0, 3, 0])?;
+        mem.write32(SP, RGBA).unwrap();
+        mem.write32(SP + 4, UNSIGNED_BYTE).unwrap();
+        mem.write32(SP + 8, OUT).unwrap();
+        call(mem, ReadPixels, [0, 0, 1, 1])?;
+        assert_eq!(call(mem, Error, [0; 4])?, 0);
+        assert_eq!(mem.read32(OUT).unwrap(), color);
+    }
+    Ok(())
+}

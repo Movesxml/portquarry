@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.8.2
+
+**Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** Moving the direction pad no longer starts a frame wait for the camera finger. Each finger keeps its own deadline until a frame appears or 33 ms elapse. This addresses a delay when walking and turning together. Slow pans can still stutter.
+
+With the same world and four camera sweeps, iPhone 14 averaged 37 FPS with the interpreter in both 0.8.1 and 0.8.2. With JIT enabled, 0.8.2 averaged 40 FPS on iPhone 14. Pixel 10 Pro with JIT showed 178 distinct frames during a three-second two-finger drag. The Android measurement counts visible changes, so it can miss identical frames.
+
 ## PortQuarry 0.8.1
 
 **Sword & Sworcery EP 1.06 ([#120](https://github.com/atomsprout/portquarry/issues/120)).** PortQuarry requests smaller audio buffers for this game to reduce unexpected returns to Home during startup. The game reached its title screen and responded to a tap on iPhone 14 with the interpreter and Pixel 10 Pro with JIT.

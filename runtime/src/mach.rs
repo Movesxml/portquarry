@@ -2112,6 +2112,41 @@ mod tests {
     }
 
     #[test]
+    fn minecraft_can_move_both_fingers_between_presents_without_extending_the_first_wait() {
+        use crate::input::{Input, TouchPhase};
+        let mut mach = Mach::new(true);
+        let port = mach.allocate_receive().unwrap();
+        mach.services.insert(b"PurpleSystemAppPort".to_vec(), port);
+        let mut input = Input::for_application(Some("com.mojang.minecraftpe"));
+        let start = Instant::now();
+        for (ms, id, phase, y) in [
+            (0, 0, TouchPhase::Down, 100.0),
+            (1, 1, TouchPhase::Down, 350.0),
+            (20, 0, TouchPhase::Move, 101.0),
+            (26, 1, TouchPhase::Move, 352.0),
+        ] {
+            let now = start + Duration::from_millis(ms);
+            assert!(input.finger_touch(id, phase, 190.0, y, Some(now)));
+            input.deliver_at(&mut mach, now);
+            assert!(mach.replies.get_mut(&port).unwrap().messages.pop_front().is_some(), "{ms} ms");
+        }
+        // No present yet. The camera move at 26 ms must neither clear nor
+        // extend the movement finger's own 33 ms timeout.
+        let now = start + Duration::from_millis(30);
+        assert!(input.finger_touch(0, TouchPhase::Move, 190.0, 102.0, Some(now)));
+        assert!(input.finger_touch(1, TouchPhase::Move, 190.0, 353.0, Some(now)));
+        input.deliver_at(&mut mach, now);
+        assert!(mach.input_queue_empty());
+        input.deliver_at(&mut mach, start + Duration::from_millis(53));
+        assert!(mach.replies.get_mut(&port).unwrap().messages.pop_front().is_some());
+        // The camera must not ride along with the first finger before its own deadline.
+        input.deliver_at(&mut mach, start + Duration::from_millis(58));
+        assert!(mach.input_queue_empty());
+        input.deliver_at(&mut mach, start + Duration::from_millis(59));
+        assert_eq!(mach.replies[&port].messages.len(), 1);
+    }
+
+    #[test]
     fn minecraft_lifting_one_of_two_moving_fingers_preserves_the_other_frame_wait() {
         use crate::input::{Input, TouchPhase};
         let mut mach = Mach::new(true);

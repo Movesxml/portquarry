@@ -1,8 +1,8 @@
 //! Straight runs of decoded instructions with a handler picked for each one in advance.
 //!
 //! A handler for one of the commonest forms runs it without the general checks of `Cpu::step`:
-//! it is never inside an IT block, never reads the PC at run time, and leaves `r[15]` alone
-//! unless it branches or traps. The run loop sets the PC when a run falls through its end.
+//! it is never inside an IT block and leaves `r[15]` alone except for branches, traps and
+//! SIMD operations. The run loop sets the PC when a run falls through its end.
 //! Every other instruction goes through `generic`, which sets the PC and calls `Cpu::step`.
 
 use crate::cpu::{add_with_carry, Cpu, Trap};
@@ -29,7 +29,7 @@ pub(crate) struct Fast {
     pub inst: Inst,
     /// Address of the instruction.
     pub pc: u32,
-    /// Branch target, or the return address of a `bl`.
+    /// Branch target, return address of a `bl`, or mask for `ubfx`.
     pub target: u32,
     /// Condition of a fused branch.
     pub cond: u8,
@@ -130,7 +130,13 @@ pub(crate) fn prepare(inst: Inst, pc: u32, thumb: bool, it: u8) -> Fast {
         }
         Op::Load if inst.rd != 15 && inst.rn != 15 && inst.a <= LS_SHALF && inst.f & F_ALIGN_PC == 0 && (inst.f & F_REG == 0 || inst.rm != 15) => load,
         Op::Store if inst.rd != 15 && inst.rn != 15 && inst.a <= LS_HALF && inst.f & F_ALIGN_PC == 0 && (inst.f & F_REG == 0 || inst.rm != 15) => store,
-        Op::Ldm if inst.rn != 15 && inst.imm >> 15 & 1 == 0 && inst.imm != 0 => load_multiple,
+        Op::Ldm if inst.rn != 15 && (1..=0xffff).contains(&inst.imm) => load_multiple,
+        Op::Clz if !reads_pc => clz,
+        Op::Ubfx if !reads_pc => {
+            fast.target = ((1u64 << inst.b) - 1) as u32;
+            ubfx
+        }
+        Op::Simd => simd,
         Op::Stm if inst.rn != 15 && inst.imm >> 15 & 1 == 0 && inst.imm != 0 => store_multiple,
         Op::VfpMemory if inst.rn != 15 => vfp_memory,
         Op::VfpBinary => vfp_binary,
@@ -458,11 +464,11 @@ fn multiple_addresses(cpu: &Cpu, i: &Inst) -> (u32, u32) {
     (first, if i.a & 1 != 0 { base.wrapping_add(4 * count) } else { base.wrapping_sub(4 * count) })
 }
 
-/// `ldm` without the PC: every word is read before any register changes.
+/// Read every word before changing a register, including the return PC in a pop.
 fn load_multiple(cpu: &mut Cpu, fast: &Fast) -> Flow {
     let i = &fast.inst;
     let (mut address, after) = multiple_addresses(cpu, i);
-    let mut values = [0u32; 15];
+    let mut values = [0u32; 16];
     let mut list = i.imm;
     while list != 0 {
         let register = list.trailing_zeros() as usize;
@@ -476,13 +482,41 @@ fn load_multiple(cpu: &mut Cpu, fast: &Fast) -> Flow {
     if i.f & F_WBACK != 0 {
         cpu.st.r[usize::from(i.rn) & 15] = after;
     }
-    let mut list = i.imm;
+    let mut list = i.imm & 0x7fff;
     while list != 0 {
         let register = list.trailing_zeros() as usize;
         cpu.st.r[register] = values[register];
         list &= list - 1;
     }
+    if i.imm & 0x8000 != 0 {
+        let pc = values[15];
+        cpu.st.thumb = pc & 1 != 0;
+        cpu.st.r[15] = if cpu.st.thumb { pc & !1 } else { pc & !3 };
+        LEFT
+    } else {
+        NEXT
+    }
+}
+
+fn clz(cpu: &mut Cpu, fast: &Fast) -> Flow {
+    let (rd, _, rm) = regs!(fast);
+    cpu.st.r[rd] = cpu.st.r[rm].leading_zeros();
     NEXT
+}
+
+fn ubfx(cpu: &mut Cpu, fast: &Fast) -> Flow {
+    let (rd, rn, _) = regs!(fast);
+    cpu.st.r[rd] = cpu.st.r[rn] >> fast.inst.a & fast.target;
+    NEXT
+}
+
+fn simd(cpu: &mut Cpu, fast: &Fast) -> Flow {
+    // Unspecialized VFP and NEON operations can use PC-relative addressing.
+    cpu.st.r[15] = fast.pc;
+    match crate::simd::execute(cpu, fast.inst.imm) {
+        Ok(()) => NEXT,
+        Err(trap) => trapped(cpu, fast, trap),
+    }
 }
 
 /// `stm` without the PC.

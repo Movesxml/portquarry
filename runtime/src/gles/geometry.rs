@@ -606,17 +606,18 @@ pub(super) fn draw(
     }
     for (index, array, normalized, data) in &backing {
         if programmable {
-            gl!(
-                host,
-                c"glVertexAttribPointer",
-                (u32, i32, u32, u8, i32, *const c_void),
-                *index as u32,
-                array.count as i32,
-                array.format,
-                *normalized,
-                array.stride as i32,
-                data.as_ptr().cast()
-            );
+            let pointer = host.vertex_attrib_pointer
+                .ok_or_else(|| io::Error::other("host OpenGL entry glVertexAttribPointer is unavailable"))?;
+            unsafe {
+                pointer(
+                    *index as u32,
+                    array.count as i32,
+                    array.format,
+                    *normalized,
+                    array.stride as i32,
+                    data.as_ptr().cast(),
+                );
+            }
         } else if *index == NORMAL_ARRAY {
             gl!(
                 host,
@@ -682,14 +683,9 @@ pub(super) fn draw(
         );
         Ok(())
     } else {
-        gl!(
-            host,
-            c"glDrawArrays",
-            (u32, i32, i32),
-            mode,
-            0,
-            vertices as i32
-        );
+        let draw = host.draw_arrays
+            .ok_or_else(|| io::Error::other("host OpenGL entry glDrawArrays is unavailable"))?;
+        unsafe { draw(mode, 0, vertices as i32) };
         Ok(())
     };
     if skipped_mask != 0 {
