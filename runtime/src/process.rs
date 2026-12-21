@@ -1211,7 +1211,7 @@ impl Process {
             })
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     pub fn jit_active(&self) -> bool {
         self.cpu.jit_active()
     }

@@ -9,7 +9,17 @@ use std::fs::File;
 use std::io::{self, Seek, SeekFrom};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
+
+// Samples run on the UI thread. Only the render thread can inspect SESSION.
+// -1 until the first frame, then 0 or 1 for the last visible guest.
+static FRAME_JIT: AtomicI32 = AtomicI32::new(-1);
+
+#[no_mangle]
+extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeFrameJit(_: JNIEnv, _: JClass) -> jint {
+    FRAME_JIT.load(Ordering::Relaxed)
+}
 
 thread_local! {
     static SESSION: RefCell<Option<GuestSession>> = const { RefCell::new(None) };
@@ -261,14 +271,15 @@ extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeRender(
             let guest = session
                 .as_mut()
                 .ok_or_else(|| io::Error::other("no active guest session"))?;
-            if crate::diagnostics::active() {
+            let rendered = if crate::diagnostics::active() {
                 // What the guest apps print goes to the diagnostic log along with the runtime's.
                 guest.render_with_output(timeout, &mut io::stdout(), &mut io::stderr())
             } else {
                 guest.render(timeout)
-            }
+            }?;
+            Ok::<_, io::Error>(rendered.map(|frame| (frame, guest.jit_active())))
         })?;
-        let Some(frame) = frame else {
+        let Some((frame, jit_active)) = frame else {
             return Ok(false);
         };
         // jint and u32 have the same layout, and every ARGB bit pattern is a valid jint.
@@ -277,6 +288,7 @@ extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeRender(
         };
         env.set_int_array_region(&output, 0, pixels)
             .map_err(io::Error::other)?;
+        FRAME_JIT.store(i32::from(jit_active), Ordering::Relaxed);
         Ok(true)
     })();
     match result {
@@ -755,6 +767,7 @@ extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeReleaseSuspen
 
 #[no_mangle]
 extern "system" fn Java_dev_portquarry_android_NativeRuntime_nativeClose(_: JNIEnv, _: JClass) {
+    FRAME_JIT.store(-1, Ordering::Relaxed);
     crate::host_touch::connect(None);
     SESSION.with(|session| {
         if let Some(mut guest) = session.take() {

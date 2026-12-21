@@ -37,6 +37,8 @@ final class NativeRuntime {
     static native void nativeOpenSystemApp(String firmwareRoot, String data, String identifier,
                                            boolean network, String url) throws IOException;
     static native boolean nativeOpenShortcut(String identifier, boolean network, String url) throws IOException;
+    /** JIT status of the visible process at its last frame, active (1), inactive (0), or unknown (-1). */
+    static native int nativeFrameJit();
     static native boolean nativeRender(int timeoutMillis, int[] pixels) throws IOException;
     /** May be called from any thread. */
     static native void nativeTouch(int finger, int phase, float x, float y, long ageMillis);

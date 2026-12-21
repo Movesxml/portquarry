@@ -540,7 +540,7 @@ impl GuestSession {
         Ok(())
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     pub(crate) fn jit_active(&self) -> bool {
         let visible_app = self.foreground.as_ref().filter(|app| {
             !app.starting && self.returning_home.is_none()
