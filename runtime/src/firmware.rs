@@ -26,6 +26,7 @@ pub struct Firmware {
     working_directory: PathBuf,
     data: Option<Rc<MountedData>>,
     bundles: Vec<MountedBundle>,
+    launch_observer: Option<fn(&Firmware, &Path)>,
     verified_window_server_cache: Rc<OnceCell<File>>,
     /// Whether the host lets the guest use its network. The host can change it while the guest
     /// runs; every process of a session shares it.
@@ -155,6 +156,7 @@ impl Firmware {
             working_directory: PathBuf::from("/"),
             data: None,
             bundles: Vec::new(),
+            launch_observer: None,
             verified_window_server_cache: Rc::default(),
             network: Rc::default(),
             wifi: Rc::default(),
@@ -168,7 +170,17 @@ impl Firmware {
         })
     }
 
+    /// Report imported applications before loading the executable, including failed loads.
+    pub fn observe_application_launches(&mut self, observer: fn(&Firmware, &Path)) {
+        self.launch_observer = Some(observer);
+    }
+
     pub fn executable(&self, path: &Path) -> io::Result<Image> {
+        if let Some(observer) = self.launch_observer {
+            if self.main_executable_identifier(path).is_some() {
+                observer(self, path);
+            }
+        }
         Image::read(&self.resolve(path)?)
     }
 
@@ -197,12 +209,17 @@ impl Firmware {
         Ok(Path::new(property("Path")?).join(property("CFBundleExecutable")?))
     }
 
-    /// `UIApplicationExitsOnSuspend`, which some property lists hold as text.
-    pub(crate) fn exits_on_suspend(&self, executable: &Path) -> bool {
+    /// Read the Info.plist next to a guest executable.
+    pub fn application_info(&self, executable: &Path) -> Option<plist::Dictionary> {
         executable.parent()
             .and_then(|bundle| self.resolve(&bundle.join("Info.plist")).ok())
             .and_then(|path| plist::Value::from_file(path).ok())
             .and_then(plist::Value::into_dictionary)
+    }
+
+    /// `UIApplicationExitsOnSuspend`, which some property lists hold as text.
+    pub(crate) fn exits_on_suspend(&self, executable: &Path) -> bool {
+        self.application_info(executable)
             .and_then(|mut info| info.remove("UIApplicationExitsOnSuspend"))
             .is_some_and(|value| match value {
                 plist::Value::Boolean(exits) => exits,

@@ -1,5 +1,17 @@
 # Compatibility
 
+## PortQuarry 0.8.1
+
+**Sword & Sworcery EP 1.06 ([#120](https://github.com/atomsprout/portquarry/issues/120)).** PortQuarry requests smaller audio buffers for this game to reduce unexpected returns to Home during startup. The game reached its title screen and responded to a tap on iPhone 14 with the interpreter and Pixel 10 Pro with JIT.
+
+**Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** PortQuarry checks an empty UIKit layer less often while the camera moves. With the same world and gestures, iPhone 14 averaged about 36 FPS in place of 33. Pixel 10 Pro maintained about 60 FPS while walking and turning together. Slow pans can still stutter on the interpreter.
+
+**Launch diagnostics on iOS and Android.** Turn on **Record diagnostic log** before reproducing a startup problem. The `Guest launch` line identifies the imported app by bundle ID, version, build and minimum iOS version. It also shows whether you opened it directly or from the simulated Home screen. A `?` means the field was missing or invalid. If the import failed before the executable was selected, there may be no launch entry. Review logs for personal information before sharing.
+
+**Android diagnostics.** The diagnostic log and crash notes now report the visible guest's JIT status at the last frame. Before the first frame the status is unknown. Include a sample taken during gameplay when reporting a slowdown.
+
+**Shadow Fight 2 1.9.21 ([#104](https://github.com/atomsprout/portquarry/issues/104)).** Build 817345949 can show error 576 even on first launch on Pixel 10 Pro. On iPhone 14 the intro played but the error appeared on the next launch. Tapping Reload after error 576 can stop the game. This also happened in a desktop comparison with 0.8.0. Keep your save and avoid reinstalling.
+
 ## PortQuarry 0.7.1
 
 **Sonic 1 with JIT ([#66](https://github.com/atomsprout/portquarry/issues/66)).** Dragging the virtual controls no longer triggers an extra UIKit capture on every move when the overlay is transparent. Touch down, up and cancellation still trigger a check. The overlay is checked at least every 66 ms while rendering, and visible controls keep updating every frame. Pixel 10 Pro testing used Sonic 1 international 2.0.0. The original release still needs a separate check.

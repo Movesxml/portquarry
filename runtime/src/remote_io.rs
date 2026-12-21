@@ -129,8 +129,20 @@ const INVALID_PROPERTY_VALUE: i32 = -10851;
 /// kAudioUnitRenderAction_OutputIsSilence.
 const OUTPUT_IS_SILENCE: u32 = 1 << 4;
 
-/// What iOS 6's RemoteIO renders at by default: 1,024 frames, 23 ms at 44.1 kHz.
-const SLICE_FRAMES: u32 = 1024;
+/// Preferred callback size before applying the unit's maximum.
+pub(crate) fn preferred_frames(identifier: Option<&str>) -> u32 {
+    // Sword & Sworcery EP 1.06 can fault while mixing a 1,024-frame
+    // callback during startup (#120). Leave the advertised maximum alone.
+    match identifier {
+        Some("com.capybaragames.swordandsworcery") => 512,
+        _ => 1024,
+    }
+}
+
+fn slice_frames(preferred: u32, maximum: u32) -> u32 {
+    preferred.min(maximum).max(1)
+}
+
 const DEFAULT_MAXIMUM_FRAMES: u32 = 4096;
 const SAMPLE_RATE_DEFAULT: f64 = 44_100.0;
 /// How far ahead of the host's clock the slices are rendered.
@@ -169,6 +181,7 @@ pub(crate) enum Stop {
 
 pub(crate) struct RemoteIo {
     page: u32,
+    preferred_frames: u32,
     units: HashMap<u32, Unit>,
     enabled: bool,
     pub(crate) worker_thread: Option<u32>,
@@ -276,7 +289,7 @@ impl RemoteIo {
         })
     }
 
-    pub(crate) fn install(cpu: &mut Cpu, vm: &mut Vm, enabled: bool) -> Option<Self> {
+    pub(crate) fn install(cpu: &mut Cpu, vm: &mut Vm, enabled: bool, preferred_frames: u32) -> Option<Self> {
         let page = vm.allocate(&mut cpu.mem, PAGE_SIZE, (PROT_R | PROT_W) as u32).ok()?;
         // Two Thumb NOPs: the worker's entry and where the callbacks return to.
         if !cpu.mem.write_raw(page, &[0, 0xbf, 0, 0xbf])
@@ -289,7 +302,7 @@ impl RemoteIo {
             cpu.breaks.insert(address);
             cpu.mark(address);
         }
-        Some(Self { page, units: HashMap::new(), enabled, worker_thread: None, rendering: None })
+        Some(Self { page, preferred_frames, units: HashMap::new(), enabled, worker_thread: None, rendering: None })
     }
 
     /// The worker thread's entry, a Thumb address.
@@ -527,7 +540,7 @@ impl RemoteIo {
         // The unit can't render this slice: skip it so the clock moves on.
         let unit = self.units.get_mut(&handle).unwrap();
         if let Some(format) = Format::read(&unit.output_format()) {
-            let frames = unit.slice_frames();
+            let frames = slice_frames(self.preferred_frames, unit.maximum_frames);
             unit.advance(frames, &format);
         }
         Stop::Sleep(now + Duration::from_millis(1))
@@ -541,7 +554,7 @@ impl RemoteIo {
             (None, Some((source, bus))) => (RENDER | 1, source, bus),
             (None, None) => return None,
         };
-        let frames = unit.slice_frames();
+        let frames = slice_frames(self.preferred_frames, unit.maximum_frames);
         let block = unit.block;
         let buffer_bytes = frames * format.bytes_per_frame;
         let buffers = if format.non_interleaved { format.channels } else { 1 };
@@ -612,10 +625,6 @@ impl Unit {
             .get(&(INPUT_SCOPE, 0))
             .copied()
             .unwrap_or_else(|| Format::canonical(SAMPLE_RATE_DEFAULT, 2))
-    }
-
-    fn slice_frames(&self) -> u32 {
-        SLICE_FRAMES.min(self.maximum_frames).max(1)
     }
 
     fn next_due(&self) -> Option<Instant> {
@@ -811,7 +820,7 @@ fn write_words(memory: &mut Memory, address: u32, words: &[u32]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::Format;
+    use super::{Format, preferred_frames, slice_frames};
 
     fn format(flags: u32, bits: u32, channels: u32, bytes_per_frame: u32) -> [u8; 40] {
         let mut bytes = [0; 40];
@@ -823,6 +832,17 @@ mod tests {
             bytes[8 + index * 4..12 + index * 4].copy_from_slice(&word.to_le_bytes());
         }
         bytes
+    }
+
+    #[test]
+    fn only_sword_and_sworcery_requests_shorter_render_slices() {
+        assert_eq!(preferred_frames(Some("com.capybaragames.swordandsworcery")), 512);
+        assert_eq!(preferred_frames(Some("com.sega.sonic1international")), 1024);
+        assert_eq!(preferred_frames(None), 1024);
+        assert_eq!(slice_frames(512, 4096), 512);
+        assert_eq!(slice_frames(512, 256), 256);
+        assert_eq!(slice_frames(1024, 256), 256);
+        assert_eq!(slice_frames(1024, 0), 1);
     }
 
     #[test]

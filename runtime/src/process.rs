@@ -240,18 +240,21 @@ impl DisplayFrame {
     }
 }
 
-// Sonic 1 (#66) advances one tick per GL frame. Rasterizing its transparent
-// UIKit window on every run-loop sleep costs several ms per tick. Keep checking
-// for new UI, and capture every turn while it is visible or after input.
+// These games draw through GL. Check a known empty UIKit layer periodically
+// instead of rasterizing it on every run-loop sleep. Touch edges and visible
+// overlays still trigger immediate capture.
 struct OverlayProbe {
-    sonic: bool,
+    defer_empty: bool,
     next: Option<Instant>,
 }
 
 impl OverlayProbe {
     fn new(identifier: Option<&str>) -> Self {
-        let sonic = matches!(identifier, Some("com.sega.sonic1international" | "com.sega.sonic1"));
-        Self { sonic, next: None }
+        let defer_empty = matches!(
+            identifier,
+            Some("com.sega.sonic1international" | "com.sega.sonic1" | "com.mojang.minecraftpe")
+        );
+        Self { defer_empty, next: None }
     }
 
     fn reset(&mut self) {
@@ -267,7 +270,7 @@ impl OverlayProbe {
     }
 
     fn record(&mut self, visible: bool, now: Instant) {
-        self.next = (self.sonic && !visible).then(|| now + Duration::from_millis(66));
+        self.next = (self.defer_empty && !visible).then(|| now + Duration::from_millis(66));
     }
 
     fn defer(&self, now: Instant) -> bool {
@@ -280,9 +283,13 @@ mod display_tests {
     use super::{DisplayFrame, Duration, Instant, OverlayProbe};
 
     #[test]
-    fn only_sonic_defers_empty_overlays_until_touch_edges_or_the_next_probe() {
+    fn gl_games_defer_only_empty_overlays_until_touch_edges_or_the_next_probe() {
         let now = Instant::now();
-        for id in [Some("com.sega.sonic1"), Some("com.sega.sonic1international")] {
+        for id in [
+            Some("com.sega.sonic1"),
+            Some("com.sega.sonic1international"),
+            Some("com.mojang.minecraftpe"),
+        ] {
             let mut probe = OverlayProbe::new(id);
             assert!(!probe.defer(now));
             probe.record(false, now);
@@ -299,7 +306,7 @@ mod display_tests {
             probe.record(true, now);
             assert!(!probe.defer(now));
         }
-        for id in [None, Some("com.sega.sonic2")] {
+        for id in [None, Some("com.sega.sonic2"), Some("com.rovio.angrybirdsrio")] {
             let mut probe = OverlayProbe::new(id);
             probe.record(false, now);
             assert!(!probe.defer(now));
@@ -366,7 +373,7 @@ pub struct Process {
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
     remote_io: Option<crate::remote_io::RemoteIo>,
     #[cfg(any(target_vendor = "apple", target_os = "android"))]
-    can_open_remote_io: bool,
+    remote_io_slice: Option<u32>,
     ui_sounds: crate::ui_sound::UiSounds,
     /// Where AudioServicesCreateSystemSoundID continues to get its URL's path.
     system_sound_stub: Option<u32>,
@@ -713,7 +720,8 @@ impl Process {
             #[cfg(any(target_vendor = "apple", target_os = "android"))]
             remote_io: None,
             #[cfg(any(target_vendor = "apple", target_os = "android"))]
-            can_open_remote_io: crate::remote_io::RemoteIo::supports(image),
+            remote_io_slice: crate::remote_io::RemoteIo::supports(image)
+                .then(|| crate::remote_io::preferred_frames(identifier)),
             ui_sounds: crate::ui_sound::UiSounds::new(true),
             system_sound_stub: None,
             audio_session: None,
@@ -1203,7 +1211,7 @@ impl Process {
             })
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     pub fn jit_active(&self) -> bool {
         self.cpu.jit_active()
     }
@@ -1858,8 +1866,8 @@ impl Process {
             ));
         }
         #[cfg(any(target_vendor = "apple", target_os = "android"))]
-        if self.can_open_remote_io && self.remote_io.is_none() {
-            self.remote_io = crate::remote_io::RemoteIo::install(&mut self.cpu, &mut self.vm, self.sound_enabled);
+        if let (Some(frames), None) = (self.remote_io_slice, &self.remote_io) {
+            self.remote_io = crate::remote_io::RemoteIo::install(&mut self.cpu, &mut self.vm, self.sound_enabled, frames);
         }
         Gles::install(&mut self.cpu);
         self.cpu.breaks.insert(crate::movie::LEGACY_PLAYER_TEARDOWN);

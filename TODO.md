@@ -1,14 +1,19 @@
 # TODO
 
-Updated 2026-12-20.
+Updated 2026-12-21.
 
 ## Release plan
 
 - [0.8.0](https://github.com/atomsprout/portquarry/milestone/2) adds [app files, offline resources, named backups and per-app preferences](docs/app-management.md). Keep firmware browsing read-only.
-- [0.8.1](https://github.com/atomsprout/portquarry/milestone/3) prioritizes save reloads and startup crashes. Recheck Shadow Fight 2 after a cold restart and run Sword & Sworcery repeatedly. Roblox, Geometry Dash, Cat Simulator and Octagon need matching builds or diagnostic logs.
+- [0.8.1](https://github.com/atomsprout/portquarry/milestone/3) improves Sword & Sworcery startup, Minecraft camera performance and launch diagnostics.
 - [0.8.2](https://github.com/atomsprout/portquarry/milestone/4) covers audio, timing and performance. Record the launch route, JIT state, elapsed game time and frame pacing.
 - [0.8.3](https://github.com/atomsprout/portquarry/milestone/5) covers continuous Minecraft camera movement and missing visual effects.
 - [0.9.0](https://github.com/atomsprout/portquarry/milestone/6) tracks guest system capabilities and networking. LiveContainer testing is deferred. The standalone reporter confirmed the fix in [#92](https://github.com/atomsprout/portquarry/issues/92). [#81](https://github.com/atomsprout/portquarry/issues/81) remains open.
+
+## Open compatibility reports after 0.8.1
+
+- [Shadow Fight 2 #104](https://github.com/atomsprout/portquarry/issues/104) can show error 576. Reload can stop the game on both 0.8.0 and 0.8.1. Verify that progress survives a cold restart before closing this report.
+- Roblox 2.1 (#122), Geometry Dash after 1.0 (#105), Cat Simulator (#108) and Octagon (#109) still need matching builds or diagnostic logs.
 
 ## Done in 0.6.6
 

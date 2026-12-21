@@ -95,8 +95,8 @@ final class DiagnosticLog {
                 // What iOS 6 apps have played so far tells a silent game that never asked for
                 // sound from one whose sound was lost on the way out.
                 String sound = NativeRuntime.nativeAudioSummary();
-                NativeRuntime.nativeCrashNote(state + ", " + Math.round(taken / seconds) + " fps, memory "
-                    + residentMegabytes() + " MB, sound played: "
+                NativeRuntime.nativeCrashNote(state + ", " + Math.round(taken / seconds) + " fps, " + executionMode()
+                    + ", memory " + residentMegabytes() + " MB, sound played: "
                     + (sound == null || sound.isEmpty() ? "none" : sound), false);
                 main.postDelayed(this, CRASH_SAMPLE_INTERVAL_MS);
             }
@@ -221,6 +221,14 @@ final class DiagnosticLog {
         }
     }
 
+    private static String executionMode() {
+        switch (NativeRuntime.nativeFrameJit()) {
+            case 1: return "JIT active at last frame";
+            case 0: return "JIT inactive at last frame";
+            default: return "JIT unknown (no frame)";
+        }
+    }
+
     private static synchronized void sample() {
         if (current == null) return;
         long now = System.nanoTime();
@@ -228,8 +236,8 @@ final class DiagnosticLog {
         int rate = (int) Math.round(frames / seconds);
         frames = 0;
         sampledAt = now;
-        write("sample: " + state + ", " + rate + " fps, memory " + residentMegabytes() + " MB, thermal "
-            + thermalStatus());
+        write("sample: " + state + ", " + rate + " fps, " + executionMode()
+            + ", memory " + residentMegabytes() + " MB, thermal " + thermalStatus());
     }
 
     private static String header(Context context) {

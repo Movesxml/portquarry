@@ -268,6 +268,17 @@ impl GuestSession {
         } else {
             firmware
         };
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        let firmware = {
+            let mut firmware = firmware;
+            // The user can turn logging on while SpringBoard is running.
+            firmware.observe_application_launches(if home {
+                |fw, path| crate::diagnostics::log_launch("home", fw, path)
+            } else {
+                |fw, path| crate::diagnostics::log_launch("direct", fw, path)
+            });
+            firmware
+        };
         let image = firmware.executable(executable)?;
         let entry = image
             .entry
@@ -540,7 +551,7 @@ impl GuestSession {
         Ok(())
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     pub(crate) fn jit_active(&self) -> bool {
         let visible_app = self.foreground.as_ref().filter(|app| {
             !app.starting && self.returning_home.is_none()
