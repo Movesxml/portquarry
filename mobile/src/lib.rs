@@ -6,7 +6,8 @@ mod archive;
 mod bundle;
 #[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
 mod crash;
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+#[cfg_attr(test, allow(dead_code))]
 mod diagnostics;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod host_touch;

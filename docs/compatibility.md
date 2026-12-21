@@ -6,6 +6,8 @@
 
 **Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** PortQuarry checks an empty UIKit layer less often while the camera moves. With the same world and gestures, iPhone 14 averaged about 36 FPS in place of 33. Pixel 10 Pro maintained about 60 FPS while walking and turning together. Slow pans can still stutter on the interpreter.
 
+**Launch diagnostics on iOS and Android.** Turn on **Record diagnostic log** before reproducing a startup problem. The `Guest launch` line identifies the imported app by bundle ID, version, build and minimum iOS version. It also shows whether you opened it directly or from the simulated Home screen. A `?` means the field was missing or invalid. If the import failed before the executable was selected, there may be no launch entry. Review logs for personal information before sharing.
+
 **Android diagnostics.** The diagnostic log and crash notes now report the visible guest's JIT status at the last frame. Before the first frame the status is unknown. Include a sample taken during gameplay when reporting a slowdown.
 
 **Shadow Fight 2 1.9.21 ([#104](https://github.com/atomsprout/portquarry/issues/104)).** Build 817345949 can show error 576 even on first launch on Pixel 10 Pro. On iPhone 14 the intro played but the error appeared on the next launch. Keep your save and avoid reinstalling.

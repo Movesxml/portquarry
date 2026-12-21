@@ -268,6 +268,17 @@ impl GuestSession {
         } else {
             firmware
         };
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        let firmware = {
+            let mut firmware = firmware;
+            // The user can turn logging on while SpringBoard is running.
+            firmware.observe_application_launches(if home {
+                |fw, path| crate::diagnostics::log_launch("home", fw, path)
+            } else {
+                |fw, path| crate::diagnostics::log_launch("direct", fw, path)
+            });
+            firmware
+        };
         let image = firmware.executable(executable)?;
         let entry = image
             .entry

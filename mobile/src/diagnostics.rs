@@ -41,7 +41,48 @@ pub(crate) fn stop() {
 }
 
 /// Whether standard output and error currently go to the diagnostic log.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
+}
+
+pub(crate) fn log_launch(source: &str, firmware: &portquarry_runtime::Firmware, path: &Path) {
+    if active() {
+        if let Some(info) = firmware.application_info(path) {
+            eprintln!("{}", launch_line(source, &info));
+        }
+    }
+}
+
+fn launch_line(source: &str, info: &plist::Dictionary) -> String {
+    // Metadata comes from the imported app. Keep each launch on one bounded line.
+    let field = |key, limit| {
+        info.get(key)
+            .and_then(plist::Value::as_string)
+            .filter(|s| !s.is_empty() && s.len() <= limit)
+            .filter(|s| s.bytes().all(|b| b.is_ascii_alphanumeric() || b".-_+".contains(&b)))
+            .unwrap_or("?")
+    };
+    format!(
+        "Guest launch: source={source} bundle={} version={} build={} minimumOS={}",
+        field("CFBundleIdentifier", 255),
+        field("CFBundleShortVersionString", 64),
+        field("CFBundleVersion", 64),
+        field("MinimumOSVersion", 32),
+    )
+}
+
+#[test]
+fn launch_log_separates_version_and_build_and_rejects_invalid_fields() {
+    let mut info = plist::Dictionary::new();
+    info.insert("CFBundleIdentifier".into(), "org.example.Game".into());
+    info.insert("CFBundleShortVersionString".into(), "1.0".into());
+    info.insert("CFBundleVersion".into(), "42".into());
+    assert_eq!(launch_line("home", &info),
+        "Guest launch: source=home bundle=org.example.Game version=1.0 build=42 minimumOS=?");
+    info.insert("CFBundleIdentifier".into(), "app\nfake".into());
+    info.insert("CFBundleShortVersionString".into(), "x".repeat(65).into());
+    info.insert("CFBundleVersion".into(), true.into());
+    info.insert("MinimumOSVersion".into(), "5.1".into());
+    assert_eq!(launch_line("direct", &info),
+        "Guest launch: source=direct bundle=? version=? build=? minimumOS=5.1");
 }
