@@ -94,6 +94,20 @@ fn interworking_call_returns_to_thumb() {
 }
 
 #[test]
+fn count_leading_zeros_and_extract_unsigned_fields() {
+    // clz r1,r0; ubfx r2,r0,#4,#8; ubfx r3,r0,#0,#32; svc 0x80
+    let code = words(&[0xe16f_1f10, 0xe7e7_2250, 0xe7ff_3050, 0xef00_0080]);
+    for value in [0u32, 0x1234, 0x8000_07f0, u32::MAX] {
+        let mut cpu = machine(&code, false);
+        cpu.st.r[0] = value;
+        assert_eq!(cpu.run(u64::MAX, u32::MAX), Stop::Svc);
+        assert_eq!(cpu.st.r[1], value.leading_zeros());
+        assert_eq!(cpu.st.r[2], (value >> 4) & 0xff);
+        assert_eq!(cpu.st.r[3], value);
+    }
+}
+
+#[test]
 fn vfp_and_neon_arithmetic() {
     // vadd.f64 d0,d1,d2; vmul.f32 s6,s8,s10; vadd.i32 q8,q9,q10; svc 0x80
     let code = words(&[0xee31_0b02, 0xee24_3a05, 0xf262_08e4, 0xef00_0080]);
@@ -367,4 +381,33 @@ fn a_branch_leaves_a_decoded_run_early() {
     let mut cpu = machine(&code, false);
     assert_eq!(cpu.run(u64::MAX, u32::MAX), Stop::Svc);
     assert_eq!((cpu.st.r[0], cpu.executed), (3, 5));
+}
+
+#[test]
+fn pop_pc_interworks_and_commits_only_after_all_reads() {
+    for thumb in [true, false] {
+        // pop {r4, pc}
+        let code = if thumb { halves(&[0xbd10]) } else { words(&[0xe8bd8010]) };
+        for target in [CODE + 0x83, CODE + 0x82] {
+            let mut cpu = machine(&code, thumb);
+            cpu.st.r[13] = DATA;
+            cpu.mem.write32(DATA, 123).unwrap();
+            cpu.mem.write32(DATA + 4, target).unwrap();
+            let pc = if target & 1 != 0 { target & !1 } else { target & !3 };
+            assert_eq!(cpu.run(10, pc), Stop::Until);
+            assert_eq!(cpu.st.r[4], 123);
+            assert_eq!(cpu.st.r[13], DATA + 8);
+            assert_eq!(cpu.st.r[15], pc);
+            assert_eq!(cpu.st.thumb, target & 1 != 0);
+        }
+        let mut cpu = machine(&code, thumb);
+        cpu.st.r[13] = DATA + 4092;
+        cpu.st.r[4] = 456;
+        cpu.mem.write32(DATA + 4092, 123).unwrap();
+        let before = cpu.st.r;
+        assert_eq!(cpu.run(10, u32::MAX), Stop::Fault);
+        assert_eq!(cpu.last_fault.address, DATA + 4096);
+        assert_eq!(cpu.st.r, before);
+        assert_eq!(cpu.st.thumb, thumb);
+    }
 }
