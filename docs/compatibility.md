@@ -1,6 +1,6 @@
 # Compatibility
 
-## PortQuarry 0.8.1 candidate
+## PortQuarry 0.8.1
 
 **Sword & Sworcery EP 1.06 ([#120](https://github.com/atomsprout/portquarry/issues/120)).** PortQuarry requests smaller audio buffers for this game to reduce unexpected returns to Home during startup. The game reached its title screen and responded to a tap on iPhone 14 with the interpreter and Pixel 10 Pro with JIT.
 
@@ -10,7 +10,7 @@
 
 **Android diagnostics.** The diagnostic log and crash notes now report the visible guest's JIT status at the last frame. Before the first frame the status is unknown. Include a sample taken during gameplay when reporting a slowdown.
 
-**Shadow Fight 2 1.9.21 ([#104](https://github.com/atomsprout/portquarry/issues/104)).** Build 817345949 can show error 576 even on first launch on Pixel 10 Pro. On iPhone 14 the intro played but the error appeared on the next launch. Keep your save and avoid reinstalling.
+**Shadow Fight 2 1.9.21 ([#104](https://github.com/atomsprout/portquarry/issues/104)).** Build 817345949 can show error 576 even on first launch on Pixel 10 Pro. On iPhone 14 the intro played but the error appeared on the next launch. Tapping Reload after error 576 can stop the game. This also happened in a desktop comparison with 0.8.0. Keep your save and avoid reinstalling.
 
 ## PortQuarry 0.7.1
 
