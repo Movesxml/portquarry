@@ -15,6 +15,7 @@ const MOVE_SPACING: Duration = Duration::from_millis(14);
 /// A finger is down for at least one report of that digitizer, however short the host's tap.
 const SHORTEST_PRESS: Duration = Duration::from_micros(16_667);
 /// How long a busy guest may take to draw a move before it gets the next one anyway.
+const FRAME_MOVE_TIMEOUT: Duration = Duration::from_millis(33);
 const MOVE_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// iOS 6 tracks up to five fingers on an iPhone.
@@ -108,8 +109,8 @@ pub(crate) struct Input {
     down_tick: u64,
     last_posted: Option<TouchPhase>,
     last_move: Option<Instant>,
-    /// Finger indices in the last move awaiting presentation (one bit per path).
-    drawing_moves: u8,
+    /// Last unpresented move of each finger. Guest indices start at one.
+    drawing_moves: [Option<Instant>; MAX_FINGERS],
     frame_paced_moves: bool,
     wake: Option<Instant>,
     home_button: Option<Option<Instant>>,
@@ -376,17 +377,18 @@ impl Input {
                 self.down_delivered = false;
             }
             if touch.phase == TouchPhase::Move && touch.time.is_some() {
-                // Each move makes the guest lay out and draw again. Keep the next one here, where
-                // a later position can replace it, until the guest has drawn the last.
-                // Minecraft polls camera deltas each frame. A second wall-clock gate after
-                // presentation can miss a whole frame when the renderer runs slightly early.
-                let spacing = match (self.frame_paced_moves, self.drawing_moves != 0) {
-                    (true, false) => Duration::ZERO,
-                    (true, true) => Duration::from_millis(33),
-                    (false, false) => MOVE_SPACING,
-                    (false, true) => MOVE_TIMEOUT,
+                let ready = if self.frame_paced_moves {
+                    // A D-pad move must not stall the camera (or vice versa).
+                    self.drawing_moves[touch.index as usize - 1]
+                        .map_or(now, |last| last + FRAME_MOVE_TIMEOUT)
+                } else {
+                    let spacing = if self.drawing_moves.iter().any(Option::is_some) {
+                        MOVE_TIMEOUT
+                    } else {
+                        MOVE_SPACING
+                    };
+                    self.last_move.map_or(now, |last| last + spacing)
                 };
-                let ready = self.last_move.map_or(now, |last| last + spacing);
                 if now < ready {
                     self.wake = Some(ready);
                     return;
@@ -412,6 +414,9 @@ impl Input {
                     next.phase == TouchPhase::Move
                         && next.time.is_some() == touch.time.is_some()
                         && self.pending.iter().take(count).all(|taken| taken.index != next.index)
+                        && (!self.frame_paced_moves || next.time.is_none()
+                            || self.drawing_moves[next.index as usize - 1]
+                                .is_none_or(|last| now >= last + FRAME_MOVE_TIMEOUT))
                 })
             {
                 count += 1;
@@ -422,14 +427,15 @@ impl Input {
             }
             if touch.phase == TouchPhase::Move {
                 self.last_move = Some(now);
-                self.drawing_moves = self.pending.iter().take(count)
-                    .fold(0, |mask, path| mask | (1 << path.index));
+                for path in self.pending.iter().take(count) {
+                    self.drawing_moves[path.index as usize - 1] = Some(now);
+                }
             } else if self.frame_paced_moves {
                 // A camera drag can end while the movement pad stays held. Do not
                 // throttle the next drag on a frame owed to a finger that lifted.
                 match touch.phase {
-                    TouchPhase::Up => self.drawing_moves &= !(1 << touch.index),
-                    TouchPhase::Cancel => self.drawing_moves = 0,
+                    TouchPhase::Up => self.drawing_moves[touch.index as usize - 1] = None,
+                    TouchPhase::Cancel => self.drawing_moves.fill(None),
                     _ => (),
                 }
             }
@@ -488,7 +494,9 @@ impl Input {
 
     /// The guest presented a frame and can take the finger's next position.
     pub(crate) fn finish_move(&mut self) -> bool {
-        std::mem::take(&mut self.drawing_moves) != 0
+        let pending = self.drawing_moves.iter().any(Option::is_some);
+        self.drawing_moves.fill(None);
+        pending
     }
 
     /// Whether the only outstanding input is the movement of a finger the guest already follows.
