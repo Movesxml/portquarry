@@ -240,18 +240,21 @@ impl DisplayFrame {
     }
 }
 
-// Sonic 1 (#66) advances one tick per GL frame. Rasterizing its transparent
-// UIKit window on every run-loop sleep costs several ms per tick. Keep checking
-// for new UI, and capture every turn while it is visible or after input.
+// These games draw through GL. Check a known empty UIKit layer periodically
+// instead of rasterizing it on every run-loop sleep. Touch edges and visible
+// overlays still trigger immediate capture.
 struct OverlayProbe {
-    sonic: bool,
+    defer_empty: bool,
     next: Option<Instant>,
 }
 
 impl OverlayProbe {
     fn new(identifier: Option<&str>) -> Self {
-        let sonic = matches!(identifier, Some("com.sega.sonic1international" | "com.sega.sonic1"));
-        Self { sonic, next: None }
+        let defer_empty = matches!(
+            identifier,
+            Some("com.sega.sonic1international" | "com.sega.sonic1" | "com.mojang.minecraftpe")
+        );
+        Self { defer_empty, next: None }
     }
 
     fn reset(&mut self) {
@@ -267,7 +270,7 @@ impl OverlayProbe {
     }
 
     fn record(&mut self, visible: bool, now: Instant) {
-        self.next = (self.sonic && !visible).then(|| now + Duration::from_millis(66));
+        self.next = (self.defer_empty && !visible).then(|| now + Duration::from_millis(66));
     }
 
     fn defer(&self, now: Instant) -> bool {
@@ -280,9 +283,13 @@ mod display_tests {
     use super::{DisplayFrame, Duration, Instant, OverlayProbe};
 
     #[test]
-    fn only_sonic_defers_empty_overlays_until_touch_edges_or_the_next_probe() {
+    fn gl_games_defer_only_empty_overlays_until_touch_edges_or_the_next_probe() {
         let now = Instant::now();
-        for id in [Some("com.sega.sonic1"), Some("com.sega.sonic1international")] {
+        for id in [
+            Some("com.sega.sonic1"),
+            Some("com.sega.sonic1international"),
+            Some("com.mojang.minecraftpe"),
+        ] {
             let mut probe = OverlayProbe::new(id);
             assert!(!probe.defer(now));
             probe.record(false, now);
@@ -299,7 +306,7 @@ mod display_tests {
             probe.record(true, now);
             assert!(!probe.defer(now));
         }
-        for id in [None, Some("com.sega.sonic2")] {
+        for id in [None, Some("com.sega.sonic2"), Some("com.rovio.angrybirdsrio")] {
             let mut probe = OverlayProbe::new(id);
             probe.record(false, now);
             assert!(!probe.defer(now));
