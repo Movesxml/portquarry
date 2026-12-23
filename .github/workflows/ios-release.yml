@@ -1,4 +1,4 @@
-﻿name: PortQuarry iOS IPA
+name: PortQuarry iOS IPA
 
 on:
   push:
@@ -17,6 +17,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl --fail --location --silent --show-error \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip \
+              -o "$RUNNER_TEMP/xcodegen.zip"
+            ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/xcodegen"
+            echo "$RUNNER_TEMP/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Add the iOS Rust target
+        shell: bash
+        run: rustup target add aarch64-apple-ios
+
       - name: Build the unsigned IPA
         shell: bash
         run: |
@@ -26,10 +42,6 @@ jobs:
             version=$(sed -n 's/^PACKAGE_VERSION ?= //p' Makefile)
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          rustup target add aarch64-apple-ios
           make ios-ipa PACKAGE_VERSION="$version"
 
       - name: Verify the IPA
