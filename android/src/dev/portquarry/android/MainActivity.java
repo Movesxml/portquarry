@@ -51,6 +51,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -65,6 +66,8 @@ public final class MainActivity extends Activity {
     private static final int OPEN_IPA = 2;
     private static final int ADD_IPA = 3;
     private static final int EXPORT_LOG = 4;
+    private static final int EXPORT_ALL = 9;
+    private static final int IMPORT_ALL = 10;
     private static final String FIRMWARE_KEY = "firmware";
     private static final String NETWORK_KEY = "guestNetwork";
     private static final String WINDOW_SERVER_KEY = "uikitWindowServer";
@@ -142,6 +145,7 @@ public final class MainActivity extends Activity {
     /** Why the screen stays on, read and written on the UI thread. */
     private boolean screenOnForDownload;
     private boolean screenOnForGuest;
+    private boolean screenOnForTransfer;
 
     @Override
     public void onCreate(Bundle state) {
@@ -467,6 +471,21 @@ public final class MainActivity extends Activity {
             addHeading(panel, "Guest files");
             addAction(panel, "Firmware (Read Only)", null, v -> new GuestFiles("/firmware", false));
             addAction(panel, "Guest Data", null, v -> new GuestFiles("/data", false));
+            addHeading(panel, "Move to another device");
+            addAction(panel, "Export All Records…", QuarryIcon.Shape.FOLDER, view -> {
+                dialog.dismiss();
+                chooseBackupDestination();
+            });
+            addAction(panel, "Import All Records…", QuarryIcon.Shape.FOLDER, view -> {
+                dialog.dismiss();
+                confirmImportAll();
+            });
+            TextView transferDetails = text(13, MUTED, false);
+            transferDetails.setText("One file with every iOS 6 record — notes, contacts, photos, messages, "
+                + "Safari and app data — plus your imported apps. Firmware is not included. Importing "
+                + "replaces all current records and imported apps on this device. Keep the backup file "
+                + "somewhere safe; it may contain personal data.");
+            panel.addView(transferDetails, new LinearLayout.LayoutParams(-1, -2));
         }
         addHeading(panel, "Your apps");
         for (File application : importedApplications()) {
@@ -503,12 +522,7 @@ public final class MainActivity extends Activity {
         addHeading(panel, "About");
         addAction(panel, "Source Code on GitHub", null, view -> openLink("https://github.com/atomsprout/portquarry"));
         addAction(panel, "Releases", null, view -> openLink("https://github.com/atomsprout/portquarry/releases"));
-        String appVersion;
-        try {
-            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (android.content.pm.PackageManager.NameNotFoundException error) {
-            appVersion = "";
-        }
+        String appVersion = appVersionName();
         if (!appVersion.isEmpty()) {
             addHeading(panel, "Version " + appVersion);
         }
@@ -663,7 +677,7 @@ public final class MainActivity extends Activity {
 
     private void updateKeepScreenOn() {
         int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
-        int desired = screenOnForDownload || screenOnForGuest ? flag : 0;
+        int desired = screenOnForDownload || screenOnForGuest || screenOnForTransfer ? flag : 0;
         if ((getWindow().getAttributes().flags & flag) != desired) {
             getWindow().setFlags(desired, flag);
         }
@@ -697,6 +711,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == EXPORT_ALL && result == RESULT_OK && data != null && data.getData() != null) {
+            exportAllRecords(data.getData());
+            return;
+        }
+        if (request == IMPORT_ALL && result == RESULT_OK && data != null && data.getData() != null) {
+            importAllRecords(data.getData());
+            return;
+        }
         if (request == IMPORT_FILE || request == EXPORT_FILE || request == IMPORT_ZIP || request == IMPORT_TREE) {
             GuestFiles owner = picker;
             picker = null;
@@ -827,7 +849,8 @@ public final class MainActivity extends Activity {
         long staleSince = System.currentTimeMillis() - 24 * 60 * 60 * 1000;
         pruneStaging(getFilesDir(), staleSince, "\\.firmware-[A-Za-z0-9]+|\\.portquarry-ipsw-[A-Za-z0-9]+");
         pruneStaging(getCacheDir(), staleSince,
-            "portquarry-app-[A-Za-z0-9]+|portquarry-buzzbee-[0-9]+\\.ipa|BuzzBee\\.ipa");
+            "portquarry-app-[A-Za-z0-9]+|portquarry-buzzbee-[0-9]+\\.ipa|BuzzBee\\.ipa"
+                + "|portquarry-backup-[A-Za-z0-9]+\\.pqbackup|portquarry-import-[A-Za-z0-9]+\\.pqbackup");
     }
 
     private static void pruneStaging(File root, long staleSince, String names) {
@@ -941,6 +964,162 @@ public final class MainActivity extends Activity {
             } catch (IOException | SecurityException error) {
                 onUi(() -> Toast.makeText(this, "Export failed: " + error.getMessage(), Toast.LENGTH_LONG).show());
             }
+        });
+    }
+
+    private String appVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException error) {
+            return "";
+        }
+    }
+
+    /** Asks the system file picker where to put the single backup file. */
+    private void chooseBackupDestination() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new java.util.Date());
+        intent.putExtra(Intent.EXTRA_TITLE, "PortQuarry-backup-" + stamp + ".pqbackup");
+        startActivityForResult(intent, EXPORT_ALL);
+    }
+
+    private void confirmImportAll() {
+        new AlertDialog.Builder(this)
+            .setTitle("Import All Records?")
+            .setMessage("This replaces every iOS 6 record and all imported apps on this device with the "
+                + "backup you choose. The firmware is not changed. Export your current records first if "
+                + "you may need them.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Choose Backup…", (dialog, which) -> chooseBackupSource())
+            .show();
+    }
+
+    private void chooseBackupSource() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, IMPORT_ALL);
+    }
+
+    /** Marks the UI busy while a whole-guest transfer runs on the worker thread. */
+    private void beginTransfer(String message) {
+        busy = true;
+        running = false;
+        screenOnForTransfer = true;
+        updateKeepScreenOn();
+        screen.clear();
+        updateControls(message);
+        DiagnosticLog.setState(message.toLowerCase(Locale.ROOT));
+    }
+
+    private void showTransferResult(String title, String message) {
+        DiagnosticLog.setState("stopped");
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message == null || message.isEmpty() ? "Unknown error" : message)
+            .setPositiveButton("OK", null)
+            .setCancelable(false)
+            .create();
+        dialog.setOnDismissListener(ignored -> openHome());
+        dialog.show();
+    }
+
+    private static void copyStream(InputStream input, OutputStream output) throws IOException {
+        if (input == null) throw new IOException("Cannot read the selected file");
+        byte[] buffer = new byte[65536];
+        for (int length; (length = input.read(buffer)) != -1; ) output.write(buffer, 0, length);
+    }
+
+    /**
+     * Stops the guest, snapshots every record and imported app to a staged file, then copies it
+     * to the destination chosen with the system file picker. The guest starts again afterwards.
+     */
+    private void exportAllRecords(Uri destination) {
+        if (busy || firmwareRoot() == null) return;
+        beginTransfer("Exporting all records…");
+        worker.post(() -> {
+            closeGuest();
+            homeRunning = false;
+            File staged = null;
+            String message = null;
+            Exception failure = null;
+            try {
+                staged = File.createTempFile("portquarry-backup-", ".pqbackup", getCacheDir());
+                String summary = NativeRuntime.nativeExportAll(deviceDataPath(),
+                    documentsDirectory().getAbsolutePath(), staged.getAbsolutePath(), appVersionName());
+                try (InputStream input = new FileInputStream(staged);
+                     OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
+                    if (output == null) throw new IOException("Cannot write the selected file");
+                    copyStream(input, output);
+                }
+                message = "Backup exported: " + summary;
+            } catch (Exception error) {
+                Log.e(TAG, "Export all records", error);
+                DiagnosticLog.write("Export all records failed: " + error);
+                failure = error;
+                // Do not leave a partial backup under a name the user may trust later.
+                try { DocumentsContract.deleteDocument(getContentResolver(), destination); } catch (Exception ignored) { }
+            } finally {
+                if (staged != null && staged.exists() && !staged.delete()) {
+                    Log.w(TAG, "Unable to remove the temporary backup");
+                }
+            }
+            String result = message;
+            Exception problem = failure;
+            onUi(() -> {
+                screenOnForTransfer = false;
+                updateKeepScreenOn();
+                busy = false;
+                updateControls("");
+                showTransferResult(problem == null ? "Backup exported" : "Export failed",
+                    problem == null ? result : problem.getMessage());
+            });
+        });
+    }
+
+    /**
+     * Opens the selected backup, checks it completely and only then replaces the guest records
+     * and imported apps. The worker thread stops the guest first; the UI starts it again after.
+     */
+    private void importAllRecords(Uri source) {
+        if (busy || firmwareRoot() == null) return;
+        beginTransfer("Importing all records…");
+        worker.post(() -> {
+            closeGuest();
+            homeRunning = false;
+            File staged = null;
+            String message = null;
+            Exception failure = null;
+            try {
+                staged = File.createTempFile("portquarry-import-", ".pqbackup", getCacheDir());
+                try (InputStream input = getContentResolver().openInputStream(source);
+                     FileOutputStream output = new FileOutputStream(staged)) {
+                    copyStream(input, output);
+                }
+                String summary = NativeRuntime.nativeImportAll(deviceDataPath(),
+                    documentsDirectory().getAbsolutePath(), staged.getAbsolutePath());
+                message = "Backup imported: " + summary;
+            } catch (Exception error) {
+                Log.e(TAG, "Import all records", error);
+                DiagnosticLog.write("Import all records failed: " + error);
+                failure = error;
+            } finally {
+                if (staged != null && staged.exists() && !staged.delete()) {
+                    Log.w(TAG, "Unable to remove the temporary import");
+                }
+            }
+            String result = message;
+            Exception problem = failure;
+            onUi(() -> {
+                screenOnForTransfer = false;
+                updateKeepScreenOn();
+                busy = false;
+                updateControls("");
+                showTransferResult(problem == null ? "Backup imported" : "Import failed",
+                    problem == null ? result : problem.getMessage());
+            });
         });
     }
 

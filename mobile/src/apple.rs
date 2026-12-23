@@ -703,6 +703,66 @@ unsafe extern "C" fn pq_app_data_change(
     }
 }
 
+/// Writes every guest record and imported app archive to `destination`. The host has stopped
+/// the guest. Writes a short description of the backup to `result` on success.
+#[no_mangle]
+unsafe extern "C" fn pq_guest_backup_export(
+    volume: *const c_char,
+    documents: *const c_char,
+    destination: *const c_char,
+    version: *const c_char,
+    result: *mut c_char,
+    capacity: usize,
+) -> bool {
+    let outcome = (|| {
+        crate::guest_backup::export(
+            &path_from_c(volume)?,
+            &path_from_c(documents)?,
+            &path_from_c(destination)?,
+            &text_from_c(version),
+        )
+    })();
+    match outcome {
+        Ok(summary) => {
+            write_text(result, capacity, &summary);
+            true
+        }
+        Err(error) => {
+            write_error(result, capacity, error);
+            false
+        }
+    }
+}
+
+/// Replaces every guest record and imported app archive with `archive`. The host has stopped
+/// the guest. A failed restore leaves the previous records in place and describes the error.
+#[no_mangle]
+unsafe extern "C" fn pq_guest_backup_import(
+    volume: *const c_char,
+    documents: *const c_char,
+    archive: *const c_char,
+    result: *mut c_char,
+    capacity: usize,
+) -> bool {
+    let outcome = (|| {
+        crate::guest_backup::import(
+            &path_from_c(volume)?,
+            &path_from_c(documents)?,
+            &path_from_c(archive)?,
+        )
+    })();
+    match outcome {
+        Ok(summary) => {
+            write_text(result, capacity, &summary);
+            true
+        }
+        Err(error) => {
+            write_error(result, capacity, error);
+            false
+        }
+    }
+}
+
 #[no_mangle]
 extern "C" fn pq_guest_close() {
     crate::host_touch::connect(None);

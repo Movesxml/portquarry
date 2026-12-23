@@ -90,6 +90,12 @@ Library that is present in that folder. **Clear Data** empties both and keeps th
 Import and Clear ask for confirmation and restart Home if iOS 6 was running. Apps without a
 private container show **No data yet**. This includes older apps that still use the shared home.
 
+The **Move to Another Device** section in Settings has **Export All Records…** and **Import All
+Records…**. They move the complete iOS 6 data volume and every imported app in one `.pqbackup`
+file, without the firmware. Export produces a file for the share sheet (Files, AirDrop, and so
+on); import replaces all guest records and imported apps after validating the complete archive.
+See [managing apps and guest files](app-management.md#moving-all-records-to-another-device).
+
 ## Device tests
 
 ```sh

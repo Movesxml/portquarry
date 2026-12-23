@@ -17,6 +17,9 @@ struct SettingsView: View {
     @AppStorage("safariAddress") private var safariAddress = "http://info.cern.ch/"
     @AppStorage(DiagnosticLog.enabledKey) private var diagnosticLog = false
     @State private var logMessage: String?
+    @State private var transferMessage: String?
+    @State private var confirmingImport = false
+    @State private var pendingImport: URL?
 
     static let discord = URL(string: "https://discord.gg/eGzEaP6TzR")!
     static let telegram = URL(string: "https://t.me/atomsprout")!
@@ -124,6 +127,73 @@ struct SettingsView: View {
                         GuestFilesView(identifier: "/data", backups: false)
                     }
                 }
+                Section {
+                    Button {
+                        transferMessage = nil
+                        session.exportEverything(network: network, sound: sound) { result in
+                            switch result {
+                            case .success(let url):
+                                transferMessage = "The backup is ready to save or share."
+                                Share.present(url)
+                            case .failure(let error):
+                                transferMessage = "Export failed: \(error.localizedDescription)"
+                            }
+                        }
+                    } label: {
+                        Label("Export All Records…", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        transferMessage = nil
+                        FilePicker.present(asCopy: true) { url in
+                            // Let the picker finish closing before showing our confirmation.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                pendingImport = url
+                                confirmingImport = true
+                            }
+                        }
+                    } label: {
+                        Label("Import All Records…", systemImage: "square.and.arrow.down")
+                    }
+                    if let status = session.backupStatus {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(status).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let transferMessage {
+                        Text(transferMessage).font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Move to Another Device")
+                } footer: {
+                    Text("One file with every iOS 6 record — notes, contacts, photos, messages, Safari and app data — plus your imported apps. The firmware is not included. Exporting starts Home again when it finishes. Importing replaces all current records and imported apps on this device; export the current records first if you may need them. A backup can contain personal data, so store it somewhere safe.")
+                }
+                .confirmationDialog("Import All Records?", isPresented: $confirmingImport,
+                                    titleVisibility: .visible) {
+                    Button("Replace All Records", role: .destructive) {
+                        guard let url = pendingImport else { return }
+                        pendingImport = nil
+                        transferMessage = nil
+                        session.importEverything(from: url, network: network, sound: sound) { result in
+                            try? FileManager.default.removeItem(at: url)
+                            switch result {
+                            case .success(let summary):
+                                transferMessage = "Backup imported: \(summary)"
+                            case .failure(let error):
+                                transferMessage = "Import failed: \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {
+                        if let url = pendingImport {
+                            try? FileManager.default.removeItem(at: url)
+                            pendingImport = nil
+                        }
+                    }
+                } message: {
+                    Text("This replaces every iOS 6 record and all imported apps on this device with “\(pendingImport?.lastPathComponent ?? "the chosen backup")”. The firmware is not changed.")
+                }
+                .disabled(unavailable)
             }
             Section("Options") {
                 TextField("Safari address", text: $safariAddress)

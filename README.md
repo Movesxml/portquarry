@@ -43,7 +43,7 @@ installed. Import and Clear ask for confirmation and restart Home if iOS 6 was r
 
 The public IPA and APK ship without Apple firmware. See the [firmware import guide](docs/ios-app.md#firmware-and-app-import) for archive formats.
 
-[Manage app files, offline resources, backups and per-game settings](docs/app-management.md)
+[Manage app files, offline resources, backups, per-game settings and moving all records to another device](docs/app-management.md)
 
 ## What works
 

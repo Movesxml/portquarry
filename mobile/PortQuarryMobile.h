@@ -91,6 +91,16 @@ bool pq_app_details(const char *application, const char *volume, const char *sto
                     pq_app_details_handler callback, void *context, char *error, size_t capacity);
 bool pq_app_data_change(uint32_t action, const char *volume, const char *storage,
                         const char *identifier, char *output, size_t capacity);
+/// Writes every guest record and imported app archive to destination, after the host has
+/// stopped the guest. On success result holds a short description of the backup; on failure
+/// it holds the error. Returns false when the backup could not be written.
+bool pq_guest_backup_export(const char *volume, const char *documents, const char *destination,
+                            const char *version, char *result, size_t capacity);
+/// Replaces every guest record and imported app archive with archive, after the host has
+/// stopped the guest. A failed restore leaves the previous records in place. Returns false
+/// on failure, with the reason in result.
+bool pq_guest_backup_import(const char *volume, const char *documents, const char *archive,
+                            char *result, size_t capacity);
 
 void pq_guest_close(void);
 
