@@ -108,27 +108,27 @@ final class IOSJIT: ObservableObject {
     }
 
     var actionTitle: String {
-        if Self.gnoixProvidesJIT { return "Enable JIT with Gnoix" }
-        if case .attached = request { return "Prepare JIT with Attached StikDebug" }
-        return "Enable JIT with StikDebug"
+        if Self.gnoixProvidesJIT { return L("Enable JIT with Gnoix") }
+        if case .attached = request { return L("Prepare JIT with Attached StikDebug") }
+        return L("Enable JIT with StikDebug")
     }
 
     var status: String {
         switch request {
         case .idle where Self.available:
-            return "JIT is available for this launch. It appears next to fps once the guest runs compiled code."
+            return L("JIT is available for this launch. It appears next to fps once the guest runs compiled code.")
         case .idle where disabled:
-            return "JIT is off. PQ_IOS_JIT=0 turns it off for this launch."
+            return L("JIT is off. PQ_IOS_JIT=0 turns it off for this launch.")
         case .idle where Self.gnoixProvidesJIT && Self.isGnoixMultitaskGuest:
-            return "JIT is off. Gnoix attaches its built-in JIT when it opens PortQuarry with JIT enabled. Tap Enable JIT with Gnoix, then close PortQuarry's window and open it again from Gnoix. Gnoix downloads and mounts its developer disk image automatically on the first run."
+            return L("JIT is off. Gnoix attaches its built-in JIT when it opens PortQuarry with JIT enabled. Tap Enable JIT with Gnoix, then close PortQuarry's window and open it again from Gnoix. Gnoix downloads and mounts its developer disk image automatically on the first run.")
         case .idle where Self.gnoixProvidesJIT:
-            return "JIT is off. Enable JIT with Gnoix to ask the host to attach its built-in JIT."
-        case .idle: return "JIT is off. StikDebug uses universal.js to prepare JIT for this launch."
-        case .attached: return "A debugger is attached. Continue only if you selected universal.js for this PortQuarry process in StikDebug. Otherwise, end that debug session and try again."
-        case .waiting where Self.gnoixProvidesJIT: return "Waiting for Gnoix to attach its built-in JIT…"
-        case .waiting: return "Waiting for StikDebug. Confirm the request if prompted, then return to PortQuarry."
-        case .ready: return "JIT is ready for this launch. It appears next to fps once the guest runs compiled code."
-        case .gnoixPreparing: return "Preparing executable memory with Gnoix's built-in JIT…"
+            return L("JIT is off. Enable JIT with Gnoix to ask the host to attach its built-in JIT.")
+        case .idle: return L("JIT is off. StikDebug uses universal.js to prepare JIT for this launch.")
+        case .attached: return L("A debugger is attached. Continue only if you selected universal.js for this PortQuarry process in StikDebug. Otherwise, end that debug session and try again.")
+        case .waiting where Self.gnoixProvidesJIT: return L("Waiting for Gnoix to attach its built-in JIT…")
+        case .waiting: return L("Waiting for StikDebug. Confirm the request if prompted, then return to PortQuarry.")
+        case .ready: return L("JIT is ready for this launch. It appears next to fps once the guest runs compiled code.")
+        case .gnoixPreparing: return L("Preparing executable memory with Gnoix's built-in JIT…")
         case .gnoixNeedsReopen(let message): return message
         case .failed(let message): return message
         }
@@ -203,7 +203,7 @@ final class IOSJIT: ObservableObject {
         let getTaskAllow: UInt32 = 0x00000004 // CS_GET_TASK_ALLOW
         guard Self.signingFlags() & getTaskAllow != 0 else {
             Self.log("StikDebug request rejected: development signing does not grant get-task-allow")
-            request = .failed("This installation cannot be debugged. Sign PortQuarry with a development profile that grants get-task-allow.")
+            request = .failed(L("This installation cannot be debugged. Sign PortQuarry with a development profile that grants get-task-allow."))
             return
         }
         if Self.traced() {
@@ -262,13 +262,13 @@ final class IOSJIT: ObservableObject {
         }
         if Self.isGnoixMultitaskGuest {
             if Self.enableGnoixLaunchJIT() {
-                request = .gnoixNeedsReopen("Gnoix's JIT preference is now on for PortQuarry. Close PortQuarry's window in Gnoix (do not just switch away), then open PortQuarry again. Gnoix will attach its built-in JIT before PortQuarry starts. If the JIT badge stays off, fully quit and reopen Gnoix so it rereads the app's JIT setting.")
+                request = .gnoixNeedsReopen(L("Gnoix's JIT preference is now on for PortQuarry. Close PortQuarry's window in Gnoix (do not just switch away), then open PortQuarry again. Gnoix will attach its built-in JIT before PortQuarry starts. If the JIT badge stays off, fully quit and reopen Gnoix so it rereads the app's JIT setting."))
             } else {
-                request = .gnoixNeedsReopen("JIT is off. In Gnoix, open PortQuarry's app details, turn on JIT, then open PortQuarry again. Gnoix's built-in JIT attaches at launch and downloads its developer disk image automatically on the first run.")
+                request = .gnoixNeedsReopen(L("JIT is off. In Gnoix, open PortQuarry's app details, turn on JIT, then open PortQuarry again. Gnoix's built-in JIT attaches at launch and downloads its developer disk image automatically on the first run."))
             }
             return
         }
-        request = .failed("Gnoix's built-in JIT is not available in this single-app session. In Gnoix, enable JIT for PortQuarry in its app details and open it from the multitasking container, or use StikDebug for this classic launch.")
+        request = .failed(L("Gnoix's built-in JIT is not available in this single-app session. In Gnoix, enable JIT for PortQuarry in its app details and open it from the multitasking container, or use StikDebug for this classic launch."))
         #endif
     }
 
@@ -295,7 +295,7 @@ final class IOSJIT: ObservableObject {
                 }
                 guard await application.open(url) else {
                     Self.log("iOS could not open the StikDebug request URL")
-                    request = .failed("Could not open StikDebug. Install StikDebug and complete its device setup first.")
+                    request = .failed(L("Could not open StikDebug. Install StikDebug and complete its device setup first."))
                     return
                 }
                 Self.log("iOS accepted the StikDebug request URL")
@@ -333,10 +333,10 @@ final class IOSJIT: ObservableObject {
                     request = .ready
                 } else {
                     Self.log("StikDebug attached without running universal.js")
-                    request = .failed("StikDebug attached without running its script, so JIT is still off. In StikDebug, turn on Settings → Behavior → Always Run Scripts, then choose Enable JIT with StikDebug here again.")
+                    request = .failed(L("StikDebug attached without running its script, so JIT is still off. In StikDebug, turn on Settings → Behavior → Always Run Scripts, then choose Enable JIT with StikDebug here again."))
                 }
             } else {
-                request = .failed("JIT is still off. Check the connection and script in StikDebug, then try again from this PortQuarry session.")
+                request = .failed(L("JIT is still off. Check the connection and script in StikDebug, then try again from this PortQuarry session."))
             }
         }
     }
@@ -369,7 +369,8 @@ final class IOSJIT: ObservableObject {
         guard success else {
             let detail = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             Self.log("Gnoix's built-in JIT bridge failed: \(detail.isEmpty ? "unknown error" : detail)")
-            request = .failed("Gnoix could not attach its built-in JIT. \(detail.isEmpty ? "Check that Developer Mode is on, Gnoix has a pairing file and its developer disk image is mounted." : detail)")
+            let fallback = L("Check that Developer Mode is on, Gnoix has a pairing file and its developer disk image is mounted.")
+            request = .failed(LF("Gnoix could not attach its built-in JIT. %@", detail.isEmpty ? fallback : detail))
             return
         }
         Self.log("Gnoix's built-in JIT bridge finished for pid \(getpid())")
@@ -399,7 +400,7 @@ final class IOSJIT: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
-        request = .failed("Timed out waiting for Gnoix's built-in JIT to attach.")
+        request = .failed(L("Timed out waiting for Gnoix's built-in JIT to attach."))
     }
 
     /// Gnoix's multitasking host reads `isJITNeeded` / `isJITEnabled` from the guest app's
@@ -458,7 +459,7 @@ final class IOSJIT: ObservableObject {
             if prepared {
                 request = .ready
             } else {
-                request = .failed("Gnoix's built-in debugger is attached, but preparing executable memory failed. Check the JIT log and confirm Gnoix's developer disk image finished mounting, then try again.")
+                request = .failed(L("Gnoix's built-in debugger is attached, but preparing executable memory failed. Check the JIT log and confirm Gnoix's developer disk image finished mounting, then try again."))
             }
         }
     }
