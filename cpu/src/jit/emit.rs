@@ -232,13 +232,15 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
         })
         .collect();
     let adjusted = local_targets.iter().any(Option::is_some);
-    // A conditional branch back to the block's first instruction can stay inside the
-    // generated loop for a bounded number of iterations instead of round-tripping through
-    // the Rust dispatcher after every iteration.
-    let loop_chain = ops
+    // A conditional branch back to an earlier instruction in this block can stay inside
+    // the generated loop for a bounded number of iterations. The prefix before that
+    // instruction executes once and is included in the initial retired accumulator.
+    let loop_target = ops
         .last()
         .and_then(|(pc, i)| conditional_branch_target(*pc, i, thumb))
-        .is_some_and(|target| target == ops[0].0);
+        .and_then(|target| ops.iter().position(|&(address, _)| address == target));
+    let loop_chain = loop_target.is_some();
+    let loop_entry_index = loop_target.unwrap_or(0);
     let cached = cached_register_mask(ops);
     let mut labels: Vec<Vec<usize>> = vec![Vec::new(); ops.len()];
     // Every result is committed immediately for precise exits. A dependent instruction can
@@ -276,11 +278,12 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
     }
     if loop_chain {
         code.push(reg3(0x2a00_0000, LOOP_LIMIT, ZERO, 2)); // mov w19, w2
-        mov32(&mut code, LOOP_RETIRED, 0);
+        mov32(&mut code, LOOP_RETIRED, loop_entry_index as u32);
     }
-    let loop_head = code.len();
+    let mut loop_head = code.len();
     for (index, &(pc, i)) in ops.iter().enumerate() {
-        if !labels[index].is_empty() {
+        let loop_entry = loop_chain && index == loop_entry_index;
+        if loop_entry || !labels[index].is_empty() {
             // Both paths into a label must agree on the host state. Flush the fallthrough
             // path's pending state and reload it on demand after the join.
             pending.store(&mut code);
@@ -290,6 +293,9 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             let here = code.len();
             for branch in labels[index].drain(..) {
                 fix_unconditional_branch(&mut code, branch, here);
+            }
+            if loop_entry {
+                loop_head = here;
             }
         }
         if i.op == Op::It {
@@ -349,8 +355,8 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
                     &i,
                     recent,
                     pending,
-                    index as u32 + 1,
-                    ops[0].0,
+                    (ops.len() - loop_entry_index) as u32,
+                    ops[loop_entry_index].0,
                     loop_head,
                     adjusted,
                     cached,
@@ -619,7 +625,12 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             store_flag_register(&mut code, offset_of!(State, it), LEFT);
         }
         if loop_chain {
-            return_to_host_loop(&mut code, pc, count, adjusted, cached);
+            let (count, add_loop) = if count >= loop_entry_index as u32 {
+                (count - loop_entry_index as u32, true)
+            } else {
+                (count, false)
+            };
+            return_to_host_loop(&mut code, pc, count, adjusted, cached, add_loop);
         } else {
             return_to_host(&mut code, pc, count, adjusted, cached);
         }
@@ -664,12 +675,12 @@ fn emit_loop_branch(
     code.push(0x5400_0000 | 2); // b.hs <loop head>
     fix_branch(code, again, loop_head);
     // The per-call budget is exhausted after a taken iteration.
-    return_to_host_loop(code, start_pc, 0, adjusted, cached);
+    return_to_host_loop(code, start_pc, 0, adjusted, cached, true);
 
     let fallthrough = code.len();
     fix_forward_branch(code, skip, fallthrough);
     // Branch not taken: the current iteration also retires the branch itself.
-    return_to_host_loop(code, next, retired, adjusted, cached);
+    return_to_host_loop(code, next, retired, adjusted, cached, true);
 }
 
 fn emit_branch(
@@ -1709,13 +1720,22 @@ fn retired_count(code: &mut Vec<u32>, retired: u32) {
     code.push(reg3(0x4b00_0000, ENTRY, ENTRY, RETIRED_ADJUST)); // sub w6, w6, w11
 }
 
-fn return_to_host_loop(code: &mut Vec<u32>, pc: u32, retired: u32, adjusted: bool, cached: u8) {
+fn return_to_host_loop(
+    code: &mut Vec<u32>,
+    pc: u32,
+    retired: u32,
+    adjusted: bool,
+    cached: u8,
+    add_loop: bool,
+) {
     store_cached_registers(code, cached);
     mov32(code, ENTRY, retired);
     if adjusted {
         code.push(reg3(0x4b00_0000, ENTRY, ENTRY, RETIRED_ADJUST)); // sub w6, w6, w11
     }
-    code.push(reg3(0x0b00_0000, ENTRY, ENTRY, LOOP_RETIRED)); // add w6, w6, w20
+    if add_loop {
+        code.push(reg3(0x0b00_0000, ENTRY, ENTRY, LOOP_RETIRED)); // add w6, w6, w20
+    }
     code.push(reg3(0x2a00_0000, STATE, ZERO, ENTRY)); // mov w0, w6
     code.push(0xf2c0_0000 | (pc & 0xffff) << 5); // movk x0, pc[15:0], lsl #32
     code.push(0xf2e0_0000 | (pc >> 16) << 5); // movk x0, pc[31:16], lsl #48

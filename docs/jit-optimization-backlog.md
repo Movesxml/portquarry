@@ -52,6 +52,10 @@ reason rules it out.
   lives there (cached destinations always read the cache register).
 - Cached register loads and exit flushes are limited to the registers that the
   block actually references, using a per-opcode conservative usage mask.
+- Backward conditional loop headers can now be any earlier instruction in the
+  block, not only index 0. A one-time prefix is included in the initial
+  accumulator, prefix exits use the loop-frame return without adding it, and
+  exits inside the loop subtract the header offset and skipped count.
 - Random differential test: 200 conditional/unconditional forward-branch
   Thumb programs; 76 JIT unit tests pass.
 
@@ -128,6 +132,11 @@ of each iteration.
   guard in the header. Current batching allows forward local branches inside
   the body, but the header must be the block start. Measure coverage before
   deciding whether the added complexity pays.
+
+Status: loop headers may now be any earlier instruction in the block,
+including after a one-time prefix; exits before/inside the header and skipped
+prefix instructions are accounted for. Still open: unconditional backward
+branches, and evidence for IT/predicated headers.
 
 ### G. Block linking / dispatcher round trips
 
