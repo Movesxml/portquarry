@@ -60,6 +60,12 @@ reason rules it out.
   the block's cache mask: 16/32 bytes normally, growing to 64/80 bytes only
   when a block references one of the extra cached registers; all return paths
   restore only the saved pairs for that frame.
+- Loop back-edges drop their flag store when a linear scan proves the loop
+  head overwrites all of NZCV before any flag consumer or observable exit.
+  The old NZCV is saved in x6 only for the budget-exhausted exit; normal loop
+  iterations skip the store. Same-run A/B: `jit-wide-speed` 6854-6857 to
+  6968-6969 M/s (+1.6%), `interpreter-speed` unchanged (a memory guard
+  precedes its first flag writer, so the optimization correctly does not apply).
 - Random differential test: 200 conditional/unconditional forward-branch
   Thumb programs; 79 JIT unit tests pass.
 
@@ -123,6 +129,11 @@ the store can be removed. Start with a conservative linear liveness test over
 the loop block and fall back to the current store on any doubt. This targets
 short flag-setting loops where a flag-store plus byte store is a large share
 of each iteration.
+
+Status: implemented for loop heads that begin with an unconditional full-NZCV
+writer and have no flag consumer, IT/predicated instruction or memory/branch
+exit before it. The next open extension is partial flag writers (logical/mul
+preserve C/V) and flag liveness at ordinary branch joins.
 
 ### F. Higher-coverage loop batching
 
