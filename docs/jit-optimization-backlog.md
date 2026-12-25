@@ -125,6 +125,13 @@ reason rules it out.
   blocks and passing the next PC explicitly to the executor. Same-runner A/B
   on `jit-call-speed` was slightly worse (565 to 558-561 M/s) and loop
   benchmarks were noise; reverted. The per-block state update remains.
+- `run_cached_jit` now calls a cached-block executor that skips the per-block
+  JIT epoch recheck; the CPU cache lookup already validates the handle's
+  epoch, and the ordinary `execute` entry keeps the checked wrapper. Threading
+  the already-known epoch out of the hot path raised `jit-call-speed`
+  564.8-565.0 to 597.7-598.1 M/s (+5.8%), `jit-wide-speed` by about 0.2%
+  (7245-7246 to 7262-7265 M/s), and `interpreter-speed` stayed flat; 83 JIT
+  unit tests pass.
 - Random differential test: 200 conditional/unconditional forward-branch
 Thumb programs; 83 JIT unit tests pass.
 
