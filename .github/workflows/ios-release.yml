@@ -74,21 +74,23 @@ jobs:
           ipa="build/dist/PortQuarry-${VERSION}-iOS-arm64-unsigned.ipa"
           notes="$RUNNER_TEMP/release-notes.md"
           cat > "$notes" <<'NOTES'
-          PortQuarry adds whole-device backup and restore for moving an iOS 6 guest to another device.
+          PortQuarry 0.9.1 adds support for Gnoix's built-in JIT inside its container.
 
-          - **Export All Records…** in Settings writes every iOS 6 record (Notes, Contacts, Calendar, Photos, Messages, Safari, preferences and all app data) and every imported app into one `.pqbackup` file, then opens the share sheet to save it to Files or send it over AirDrop.
-          - **Import All Records…** validates the complete archive before replacing anything, swaps the guest data volume and imported apps only after the whole archive checks out, and restores the previous data if publishing fails.
-          - The iOS 6 firmware is not included. Install firmware on the new device first, then import the backup.
-          - Backups can contain personal data and are not encrypted. Keep the file somewhere safe.
+          - Inside Gnoix's multitasking container, PortQuarry recognizes and uses Gnoix's built-in JIT debugger instead of opening StikDebug.
+          - When Gnoix has already attached its TXM debugger, PortQuarry prepares its executable JIT memory automatically on launch. Gnoix's automatic developer disk image mount (Personalized DDI on iOS 17.4-26.3 and Cryptex DDI on iOS 26.4+) works with no StikDebug setup.
+          - **Enable JIT with Gnoix** uses Gnoix's runtime JIT bridge when it is available. In a multitasking guest it enables Gnoix's own per-app JIT preference; close PortQuarry's window and reopen it from Gnoix to let Gnoix attach its built-in JIT at launch.
+          - Gnoix's built-in TXM JIT serves multitasking guests. Classic single-app launches keep the existing StikDebug/LLDB JIT handoff.
+          - The JIT log now describes the debugger generically so it works for both StikDebug and Gnoix.
 
           The attached IPA is unsigned and built for arm64 devices. Sign it with your own certificate or sideloading tool before installing. The SHA-256 checksum is attached separately.
+
           NOTES
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "PortQuarry ${VERSION}: one-click backup and restore" \
+              --title "PortQuarry ${VERSION}: Gnoix built-in JIT support" \
               --notes-file "$notes" \
               --latest
           fi
