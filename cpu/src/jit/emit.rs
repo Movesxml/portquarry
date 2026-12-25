@@ -410,7 +410,7 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
             Op::MovReg => {
                 let value = operand(&mut code, RESULT, i.rm, recent);
                 store_reg(&mut code, value, i.rd);
-                recent = Some(i.rd);
+                recent = (value == RESULT).then_some(i.rd);
             }
             Op::Extend => {
                 emit_extend(&mut code, &i, recent);
@@ -1223,10 +1223,12 @@ fn emit_dual(
         code.push(memory_word(0xb900_0000, low, ENTRY, 0));
         code.push(memory_word(0xb900_0000, high, ENTRY, 4));
     } else {
-        code.push(memory_word(0xb940_0000, RIGHT, ENTRY, 0));
-        code.push(memory_word(0xb940_0000, SHIFTED, ENTRY, 4));
-        store_reg(code, RIGHT, i.rd);
-        store_reg(code, SHIFTED, i.rs);
+        let low = cached_result(i.rd);
+        let high = cached_result(i.rs);
+        code.push(memory_word(0xb940_0000, low, ENTRY, 0));
+        code.push(memory_word(0xb940_0000, high, ENTRY, 4));
+        store_reg(code, low, i.rd);
+        store_reg(code, high, i.rs);
     }
     if i.f & F_WBACK != 0 && (i.f & F_REG != 0 || i.imm != 0) {
         store_reg(code, moved, i.rn);
@@ -1375,13 +1377,15 @@ fn emit_structure(code: &mut Vec<u32>, word: u32, recent: Option<u8>) -> (Option
     match rm {
         15 => {}
         13 => {
-            arithmetic_imm(code, RESULT, base, size, false, false);
-            store_reg(code, RESULT, rn);
+            let destination = cached_result(rn);
+            arithmetic_imm(code, destination, base, size, false, false);
+            store_reg(code, destination, rn);
         }
         rm => {
             let increment = operand(code, RIGHT, rm, recent);
-            code.push(reg3(0x0b00_0000, RESULT, base, increment)); // add w4, base, increment
-            store_reg(code, RESULT, rn);
+            let destination = cached_result(rn);
+            code.push(reg3(0x0b00_0000, destination, base, increment)); // add, base, increment
+            store_reg(code, destination, rn);
         }
     }
     guard
@@ -1427,11 +1431,12 @@ fn emit_multiple(code: &mut Vec<u32>, i: &Inst, recent: Option<u8>) -> (Option<u
         if write {
             let value = operand(code, LEFT, guest, recent);
             code.push(memory_word(0xb900_0000, value, ENTRY, offset));
-        } else {
+        } else if guest == 15 {
             code.push(memory_word(0xb940_0000, LEFT, ENTRY, offset));
-            if guest != 15 {
-                store_reg(code, LEFT, guest);
-            }
+        } else {
+            let destination = cached_result(guest);
+            code.push(memory_word(0xb940_0000, destination, ENTRY, offset));
+            store_reg(code, destination, guest);
         }
         offset += 4;
     }
@@ -1460,9 +1465,12 @@ fn cached_result(guest: u8) -> u32 {
     }
 }
 
-fn operand(code: &mut Vec<u32>, host: u32, guest: u8, _recent: Option<u8>) -> u32 {
+fn operand(code: &mut Vec<u32>, host: u32, guest: u8, recent: Option<u8>) -> u32 {
     if usize::from(guest) < CACHED_REGS.len() {
         return CACHED_REGS[usize::from(guest)];
+    }
+    if recent == Some(guest) {
+        return RESULT;
     }
     code.push(memory_word(
         0xb940_0000,
