@@ -74,12 +74,11 @@ jobs:
           ipa="build/dist/PortQuarry-${VERSION}-iOS-arm64-unsigned.ipa"
           notes="$RUNNER_TEMP/release-notes.md"
           cat > "$notes" <<'NOTES'
-          PortQuarry 0.9.2 adds a Simplified Chinese interface for the iOS app.
+          PortQuarry 0.9.3 improves the app list and the original iOS 6 Home screen icons.
 
-          - The iOS host UI now follows the system language or PortQuarry's preferred language in iOS Settings. English and Simplified Chinese (zh-Hans) are supported.
-          - Fixed UI text and runtime status/error messages are localized across firmware setup, app management, guest files, whole-device backup and restore, diagnostic logs, and the Gnoix/StikDebug JIT messages.
-          - Localizations load from PortQuarry's own bundle, so they continue to work inside Gnoix and LiveContainer.
-          - English behavior and the Gnoix built-in JIT support from 0.9.1 are unchanged.
+          - Settings → Your apps now opens a dedicated app list. Each row shows the app icon, display name and bundle identifier, and adding or removing apps happens there too.
+          - Imported apps now use the largest square icon artwork in their IPA or .app bundle, including larger Retina and iPad artwork. Icons are area-averaged down to the original Home screen's 114-pixel size instead of point-sampled, fixing blurry icons such as Zombies and Shadow Fight 2.
+          - Existing Home screen icon caches are rebuilt automatically the first time this version starts iOS 6.
 
           The attached IPA is unsigned and built for arm64 devices. Sign it with your own certificate or sideloading tool before installing. The SHA-256 checksum is attached separately.
 
@@ -89,7 +88,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "PortQuarry ${VERSION}: Simplified Chinese UI" \
+              --title "PortQuarry ${VERSION}: Cleaner app list and sharper icons" \
               --notes-file "$notes" \
               --latest
           fi
