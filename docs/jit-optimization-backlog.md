@@ -66,6 +66,10 @@ reason rules it out.
   iterations skip the store. Same-run A/B: `jit-wide-speed` 6854-6857 to
   6968-6969 M/s (+1.6%), `interpreter-speed` unchanged (a memory guard
   precedes its first flag writer, so the optimization correctly does not apply).
+- Loop batching keeps a negative signed remaining-budget counter: each
+  back-edge does one `adds x19,x19,#cycle` and `b.le` instead of subtract +
+  compare + branch. Same-run A/B: `interpreter-speed` 2603-2604 to
+  2641-2644 M/s (+1.5%), `jit-wide-speed` 6964-6969 to 7247-7251 M/s (+4.1%).
 - Random differential test: 200 conditional/unconditional forward-branch
   Thumb programs; 79 JIT unit tests pass.
 

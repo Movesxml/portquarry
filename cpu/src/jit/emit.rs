@@ -293,6 +293,15 @@ pub(super) fn emit(ops: &[(u32, Inst)], end_pc: u32, thumb: bool) -> Vec<u32> {
     }
     if loop_chain {
         code.push(reg3(0x2a00_0000, LOOP_LIMIT, ZERO, 2)); // mov w19, w2
+        arithmetic_imm(
+            &mut code,
+            LOOP_LIMIT,
+            LOOP_LIMIT,
+            (ops.len() - loop_entry_index) as u32,
+            true,
+            false,
+        );
+        code.push(reg3(0x4b00_0000, LOOP_LIMIT, ZERO, LOOP_LIMIT)); // neg w19
         mov32(&mut code, LOOP_RETIRED, loop_entry_index as u32);
     }
     let mut loop_head = code.len();
@@ -696,10 +705,9 @@ fn emit_loop_branch(
         code.push(reg3(0x4b00_0000, LOOP_RETIRED, LOOP_RETIRED, RETIRED_ADJUST));
         mov32(code, RETIRED_ADJUST, 0);
     }
-    arithmetic_imm(code, LOOP_LIMIT, LOOP_LIMIT, retired, true, false);
-    arithmetic_imm(code, ZERO, LOOP_LIMIT, retired, true, true);
+    arithmetic_imm(code, LOOP_LIMIT, LOOP_LIMIT, retired, false, true);
     let again = code.len();
-    code.push(0x5400_0000 | 2); // b.hs <loop head>
+    code.push(0x5400_0000 | 13); // b.le <loop head>
     fix_branch(code, again, loop_head);
     // The per-call budget is exhausted after a taken iteration.
     if defer_flags {
