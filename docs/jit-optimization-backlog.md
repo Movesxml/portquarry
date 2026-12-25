@@ -233,6 +233,14 @@ profile shows LR-heavy straight-line code.
 - Changing interpreter path or no-JIT behavior: out of scope. This inventory
   is only for JIT-enabled guest execution.
 
+## Rejected after same-runner measurement
+
+- Derive the loop retired total directly from the signed budget counter
+  (remove the per-iteration retired add). It improved `interpreter-speed` by
+  about 0.3% but regressed `jit-wide-speed` by about 4% on the same-run A/B,
+  and was reverted. The interaction is likely instruction scheduling/loop
+  layout; keep the independent accumulator.
+
 ## Decision order
 
 1. Finish measurement plumbing and establish baselines/regression gates.
