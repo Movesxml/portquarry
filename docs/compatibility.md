@@ -1,8 +1,8 @@
 # Compatibility
 
-## PortQuarry 0.9.6
+## PortQuarry 0.9.7
 
-**Settings > General > About no longer crashes with an existing photo library.** The original PhotoLibraryServices builds its format table from `ImageSpecifications` in the checkpoint photo cache. When About needed that table before the original checkpointd had written the cache, `__formatInfoForFormat` dereferenced a null table and took Settings down. Settings now prepares the cache while launching, without starting assetsd early. A cache is accepted only when it has `PhotoVideosSupported` and a non-empty `ImageSpecifications` list, so an incomplete or old cache is generated again by checkpointd. The Settings smoke test now seeds an incomplete cache and checks that About opens and that the cache was repaired; a checkpoint unit test verifies the stricter cache validation.
+**Settings > General > About no longer crashes with an existing photo library.** The original MobileCheckpoint accepts `/var/mobile/Library/Caches/Checkpoint.plist` only when its modification time exactly matches `/System/Library/CoreServices/Checkpoint.xml`. With a stale timestamp, `MCCopyCheckpointValue` asks the checkpoint server and returns nil in PortQuarry, so PhotoLibraryServices has no asset-format table and `__formatInfoForFormat` dereferences a null pointer at `0x32e86f44`. The photo checkpoint cache is now rebuilt by the original checkpointd when its timestamp or contents are stale, and its modification time is synchronized with the source afterward. Settings prepares the cache while launching without starting assetsd early. A checkpoint unit test covers the timestamp comparison and another covers `PhotoVideosSupported` plus non-empty `ImageSpecifications`. Checked on macOS CI with a real photo library: changing only the cached plist's modification time reproduced the same Settings fault; with the fix About opened and the cache was repaired.
 
 ## PortQuarry 0.8.2
 
