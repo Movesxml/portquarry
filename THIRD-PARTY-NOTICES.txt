@@ -20,9 +20,10 @@ project's Creative Commons Attribution 4.0 license
 (https://creativecommons.org/licenses/by/4.0/). The original silver PNGs are
 in tools/assets/oldos-boot-logo/. tools/make_boot_logo.py recolours that
 artwork to produce the black-on-white logo; it does not redraw the Apple mark.
-The Home button's glossy disc, grey ring, rounded square and pressed state are
-adapted from OldOS's SwiftUI home_bar view (the same source and license); the
-white-mode finish is PortQuarry's light counterpart to it.
+The Home button's glossy disc, grey ring, rounded square, pressed state and
+heavy-then-medium haptic pairing are adapted from OldOS's SwiftUI home_bar view
+(the same source and license); the white-mode finish and release intensity are
+PortQuarry's light counterpart to it.
 The Apple name and logo are trademarks of Apple Inc.
 
 ==============================================================================

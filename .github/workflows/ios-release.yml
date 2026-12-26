@@ -74,13 +74,11 @@ jobs:
           ipa="build/dist/PortQuarry-${VERSION}-iOS-arm64-unsigned.ipa"
           notes="$RUNNER_TEMP/release-notes.md"
           cat > "$notes" <<'NOTES'
-          PortQuarry 0.9.4 adds a white mode and brings back the iOS 6 startup screen and transition.
+          PortQuarry 0.9.5 refines the new boot screen and adds Taptic Engine feedback to the Home button.
 
-          - Settings → Appearance now offers Follow System, White Mode and Black Mode.
-          - White mode uses a light host interface, a white iPhone 4-style Home button and a white boot screen with a black glossy Apple logo. Black mode shows a black boot screen with the silver-white Apple logo.
-          - The progress spinner while iOS 6 starts is replaced by the iOS 6 boot screen. When the guest's first frame arrives, the logo grows and fades away over 0.9 seconds, like the original iOS 6 startup transition.
-          - The Home button now follows the OldOS home_bar design, with dark and white finishes. The glossy Apple artwork comes from The OldOS Project's boot-screen contribution (CC BY 4.0); see THIRD-PARTY-NOTICES.txt.
-          - This build also includes the verified interpreter dispatch and fused-branch optimizations and the JIT compiler optimization sweep.
+          - The boot-screen Apple logo now follows OldOS's LaunchScreen proportions: a 100-point artwork frame on a 414-point-wide screen (about 24% of the screen width), centered on both axes. The oversized, slightly high 0.9.4 logo has been corrected.
+          - Pressing the on-screen Home button now taps the Taptic Engine: a heavy impact on touch-down and a softer medium impact on release, with both generators prewarmed for a crisp, low-latency click. This follows OldOS's heavy/medium Home-button feedback and the Taptic Engine patterns used for a solid-state Home button.
+          - Includes the 0.9.4 white mode, white Home-button finish and original iOS 6 boot screen zoom-and-fade transition, plus the verified interpreter dispatch and JIT optimization work already on main.
 
           The attached IPA is unsigned and built for arm64 devices. Sign it with your own certificate or sideloading tool before installing. The SHA-256 checksum is attached separately.
 
@@ -90,7 +88,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "PortQuarry ${VERSION}: White mode and iOS 6 boot screen" \
+              --title "PortQuarry ${VERSION}: Refined boot screen and Home-button haptics" \
               --notes-file "$notes" \
               --latest
           fi

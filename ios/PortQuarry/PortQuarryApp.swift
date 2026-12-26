@@ -774,6 +774,10 @@ struct HomeButtonFace: View {
         .frame(width: 72, height: 72)
         .contentShape(Circle())
         .animation(.easeOut(duration: 0.08), value: isPressed)
+        .onAppear { HomeButtonHaptics.shared.prepare() }
+        .onChange(of: isPressed) { pressed in
+            HomeButtonHaptics.shared.setPressed(pressed)
+        }
     }
 }
 
@@ -785,6 +789,37 @@ private extension EnvironmentValues {
     var homeButtonPressed: Bool {
         get { self[HomeButtonPressedKey.self] }
         set { self[HomeButtonPressedKey.self] = newValue }
+    }
+}
+
+/// Taptic feedback for the Home button. OldOS's `home_bar` answers touch-down
+/// with a heavy impact and release with a medium one. Warming both generators
+/// beforehand keeps the press crisp, like the Taptic Engine response of a
+/// solid-state Home button; the softer release impact lets the downstroke lead.
+final class HomeButtonHaptics {
+    static let shared = HomeButtonHaptics()
+    private let press = UIImpactFeedbackGenerator(style: .heavy)
+    private let release = UIImpactFeedbackGenerator(style: .medium)
+    private var isPressed = false
+
+    private init() {}
+
+    func prepare() {
+        press.prepare()
+        release.prepare()
+    }
+
+    func setPressed(_ pressed: Bool) {
+        guard pressed != isPressed else { return }
+        isPressed = pressed
+        if pressed {
+            press.prepare()
+            press.impactOccurred(intensity: 1.0)
+            release.prepare()
+        } else {
+            release.impactOccurred(intensity: 0.65)
+            press.prepare()
+        }
     }
 }
 

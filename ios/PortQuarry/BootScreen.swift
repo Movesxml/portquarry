@@ -29,11 +29,13 @@ struct BootScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     var reveal: CGFloat = 0
 
-    /// The square OldOS artwork has transparent margins; the logo itself takes
-    /// about 68 % of its width. 0.50 of a 320-point guest display therefore draws
-    /// the logo at roughly the size of the iPhone 4 boot logo.
-    private let artworkWidth: CGFloat = 0.50
-    private let verticalCenter: CGFloat = 0.45
+    /// OldOS's LaunchScreen puts the square apple_logo artwork in a 100-point
+    /// frame on a 414-point-wide iPhone 11 (100 / 414 = 24.15 % of the screen
+    /// width), centered on both axes. Scaling that ratio with the guest display
+    /// keeps the same proportion on every host screen. The artwork has
+    /// transparent margins; the visible logo takes about 68 % of its width.
+    private let artworkWidth: CGFloat = 100.0 / 414.0
+    private let verticalCenter: CGFloat = 0.5
     private let growth: CGFloat = 0.55
 
     var body: some View {
@@ -45,7 +47,7 @@ struct BootScreen: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(1, contentMode: .fit)
-                    .frame(width: min(geometry.size.width * artworkWidth, 360))
+                    .frame(width: geometry.size.width * artworkWidth)
                     .scaleEffect(1 + growth * reveal)
                     .position(x: geometry.size.width / 2, y: geometry.size.height * verticalCenter)
             }

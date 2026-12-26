@@ -25,11 +25,11 @@ import java.io.InputStream;
 final class BootView extends View {
     private static final long REVEAL_MS = 900;
     private static final float GROWTH = 0.55f;
-    // Keep these in step with BootScreen.swift. The square OldOS artwork has
-    // transparent margins; the logo takes about 68 % of its width.
-    private static final float ARTWORK_WIDTH = 0.50f;
+    // Keep these in step with BootScreen.swift. OldOS uses a 100-point artwork
+    // frame on a 414-point-wide screen, centered on both axes.
+    private static final float ARTWORK_WIDTH = 100f / 414f;
     private static final float ARTWORK_ASPECT = 1f;
-    private static final float VERTICAL_CENTER = 0.45f;
+    private static final float VERTICAL_CENTER = 0.5f;
 
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint backgroundPaint = new Paint();
