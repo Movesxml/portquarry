@@ -1,5 +1,5 @@
 GUEST = build/abi-probe
-PACKAGE_VERSION ?= 0.9.3
+PACKAGE_VERSION ?= 0.9.4
 IOS_SIMULATOR ?= booted
 IOS_PACKAGE ?= build/dist/PortQuarry-$(PACKAGE_VERSION)-iOS-arm64-unsigned.ipa
 ANDROID_PACKAGE ?= build/dist/PortQuarry-$(PACKAGE_VERSION)-Android-arm64.apk

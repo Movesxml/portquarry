@@ -14,10 +14,12 @@
 "App Files" = "应用文件";
 "App data cleared." = "应用数据已清除。";
 "App data imported." = "应用数据已导入。";
+"Appearance" = "外观";
 "Automatic" = "自动";
 "Backup imported: %@" = "备份已导入：%@";
 "Backup name" = "备份名称";
 "Backups" = "备份";
+"Black Mode" = "黑色模式";
 "Bundle Identifier" = "Bundle 标识符";
 "BuzzBee comes with PortQuarry. Add a decrypted .ipa built for iOS 6 or earlier; added apps also appear on the second Home page the next time the Home screen starts." = "PortQuarry 自带 BuzzBee。可添加为 iOS 6 或更早版本制作、已解密的 .ipa；下次启动主屏幕时，添加的应用也会出现在第二页。";
 "Cancel" = "取消";
@@ -67,6 +69,7 @@
 "Firmware (Read Only)" = "固件（只读）";
 "Firmware: %@" = "固件：%@";
 "Folder or paste name" = "文件夹或粘贴名称";
+"Follow System" = "跟随系统";
 "Frame-paced Touch" = "按帧节奏触控";
 "Free up space first: setting up needs about %@." = "请先腾出空间：安装需要约 %@。";
 "Game sound" = "游戏声音";
@@ -200,6 +203,8 @@
 "Waiting for StikDebug. Confirm the request if prompted, then return to PortQuarry." = "正在等待 StikDebug。如出现提示，请确认请求，然后返回 PortQuarry。";
 "Welcome to PortQuarry" = "欢迎使用 PortQuarry";
 "While on, each launch writes a log on this device: PortQuarry's own messages, what iOS 6 apps print, crashes, and every ten seconds the memory use. It stays on until you turn it off and keeps the last 10 launches. If PortQuarry closes by itself, open it again and export: the previous launch is included. A short crash report is always kept, even while the log is off, and Export Log includes it. Nothing is sent unless you share the file." = "开启后，每次启动都会在本设备上写入日志：PortQuarry 自己的消息、iOS 6 应用打印的内容、崩溃情况，以及每十秒的内存占用。该开关会一直保持到您手动关闭，并保留最近 10 次启动的日志。如果 PortQuarry 自行关闭，请再次打开并导出：其中会包含上一次启动的日志。即使关闭日志，也会始终保留一份简短的崩溃报告，且导出日志会包含它。除非您分享该文件，否则不会发送任何内容。";
+"White Mode" = "白色模式";
+"White mode shows the iOS 6 startup screen white with a black Apple logo and gives the Home button a white finish. Black mode shows a black startup screen with a white Apple logo. Follow System uses this device’s appearance." = "白色模式会把 iOS 6 启动画面显示为白底黑苹果标志，并将主屏幕按钮改为白色外观。黑色模式会显示黑底白苹果标志的启动画面。跟随系统会使用本设备的外观设置。";
 "Window server rendering (experimental)" = "窗口服务器渲染（实验性）";
 "Your apps" = "您的应用";
 "Your iOS 6 data, settings and added apps stay. iOS 6 stops while it installs and starts again when it is done; if the download or install fails, the current copy keeps working." = "您的 iOS 6 数据、设置和已添加的应用都会保留。iOS 6 在安装期间会停止，完成后自动重新启动；如果下载或安装失败，当前副本仍可继续使用。";

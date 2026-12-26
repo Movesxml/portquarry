@@ -143,6 +143,16 @@ Some offline IPAs include a backup alongside `Payload/`. When creating a private
 
 Rendering pauses while the host is in the background and resumes in the foreground. SpringBoard restarts when you quit and relaunch the host. [Device performance results](compatibility.md#portquarry-023-performance-retest)
 
+## Appearance and the boot screen
+
+Settings → Appearance offers **Follow System**, **White Mode** and **Black Mode**. White mode uses a light host background and shows the iOS 6 startup screen as a black, glossy Apple logo on white; black mode uses the dark host background and a white logo on black. The round Home button below the screen follows the same choice, with a dark finish in black mode and a white finish in white mode. The choice is kept across launches. On Android, changing the appearance rebuilds the phone in place without stopping the guest.
+
+While iOS 6 starts, both the iPhone and Android hosts show that boot screen instead of an activity spinner. As soon as the guest presents its first frame, the logo grows and fades away into the lock screen over 0.9 seconds, as the original iOS 6 startup transition does. The boot screen is drawn by the host and is not a guest animation.
+
+The glossy Apple artwork comes from [v15a1's OldOS boot-screen contribution](https://github.com/zzanehip/The-OldOS-Project/pull/2) to The OldOS Project, used under CC BY 4.0. Its black-on-white variant is a recolouring of the same artwork by `tools/make_boot_logo.py`. The source PNGs and attribution are in [tools/assets/oldos-boot-logo](../tools/assets/oldos-boot-logo/README.md) and [THIRD-PARTY-NOTICES](../THIRD-PARTY-NOTICES.txt).
+
+The Home button below the screen follows OldOS's `home_bar` SwiftUI view: a 65-point glass disc with a grey ring, a 20-point rounded-square glyph, a gradient and shadow, and a pressed-in scale. Black mode uses OldOS's colours; white mode uses the same construction with white glass.
+
 ## Camera
 
 The Rust runtime passes a host camera feed to the original Camera app.

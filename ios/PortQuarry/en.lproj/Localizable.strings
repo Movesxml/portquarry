@@ -14,10 +14,12 @@
 "App Files" = "App Files";
 "App data cleared." = "App data cleared.";
 "App data imported." = "App data imported.";
+"Appearance" = "Appearance";
 "Automatic" = "Automatic";
 "Backup imported: %@" = "Backup imported: %@";
 "Backup name" = "Backup name";
 "Backups" = "Backups";
+"Black Mode" = "Black Mode";
 "Bundle Identifier" = "Bundle Identifier";
 "BuzzBee comes with PortQuarry. Add a decrypted .ipa built for iOS 6 or earlier; added apps also appear on the second Home page the next time the Home screen starts." = "BuzzBee comes with PortQuarry. Add a decrypted .ipa built for iOS 6 or earlier; added apps also appear on the second Home page the next time the Home screen starts.";
 "Cancel" = "Cancel";
@@ -67,6 +69,7 @@
 "Firmware (Read Only)" = "Firmware (Read Only)";
 "Firmware: %@" = "Firmware: %@";
 "Folder or paste name" = "Folder or paste name";
+"Follow System" = "Follow System";
 "Frame-paced Touch" = "Frame-paced Touch";
 "Free up space first: setting up needs about %@." = "Free up space first: setting up needs about %@.";
 "Game sound" = "Game sound";
@@ -200,6 +203,8 @@
 "Waiting for StikDebug. Confirm the request if prompted, then return to PortQuarry." = "Waiting for StikDebug. Confirm the request if prompted, then return to PortQuarry.";
 "Welcome to PortQuarry" = "Welcome to PortQuarry";
 "While on, each launch writes a log on this device: PortQuarry's own messages, what iOS 6 apps print, crashes, and every ten seconds the memory use. It stays on until you turn it off and keeps the last 10 launches. If PortQuarry closes by itself, open it again and export: the previous launch is included. A short crash report is always kept, even while the log is off, and Export Log includes it. Nothing is sent unless you share the file." = "While on, each launch writes a log on this device: PortQuarry's own messages, what iOS 6 apps print, crashes, and every ten seconds the memory use. It stays on until you turn it off and keeps the last 10 launches. If PortQuarry closes by itself, open it again and export: the previous launch is included. A short crash report is always kept, even while the log is off, and Export Log includes it. Nothing is sent unless you share the file.";
+"White Mode" = "White Mode";
+"White mode shows the iOS 6 startup screen white with a black Apple logo and gives the Home button a white finish. Black mode shows a black startup screen with a white Apple logo. Follow System uses this device’s appearance." = "White mode shows the iOS 6 startup screen white with a black Apple logo and gives the Home button a white finish. Black mode shows a black startup screen with a white Apple logo. Follow System uses this device’s appearance.";
 "Window server rendering (experimental)" = "Window server rendering (experimental)";
 "Your apps" = "Your apps";
 "Your iOS 6 data, settings and added apps stay. iOS 6 stops while it installs and starts again when it is done; if the download or install fails, the current copy keeps working." = "Your iOS 6 data, settings and added apps stay. iOS 6 stops while it installs and starts again when it is done; if the download or install fails, the current copy keeps working.";

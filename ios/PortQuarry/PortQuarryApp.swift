@@ -65,6 +65,7 @@ struct ContentView: View {
     @ObservedObject private var installer = FirmwareInstaller.shared
     @AppStorage("guestNetwork") private var network = false
     @AppStorage("sound") private var sound = true
+    @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     @State private var autorunDone = false
     @State private var homeStarted = false
     @State private var showsSettings = false
@@ -73,6 +74,8 @@ struct ContentView: View {
     var body: some View {
         Group {
             switch session.phase {
+            case .starting:
+                BootScreen().ignoresSafeArea()
             case .running(let title):
                 ScreenView(title: title, showsSettings: $showsSettings)
             default:
@@ -124,6 +127,7 @@ struct ContentView: View {
                     }
             }
             .environmentObject(session)
+            .preferredColorScheme(selectedColorScheme)
         }
         .onAppear {
             UpdateChecker.shared.check()
@@ -147,6 +151,12 @@ struct ContentView: View {
             homeStarted = false
             startIdleSession()
         }
+        .preferredColorScheme(selectedColorScheme)
+    }
+
+    /// nil in Follow System, otherwise the white or black mode chosen in Settings.
+    private var selectedColorScheme: ColorScheme? {
+        AppearanceMode(rawValue: appearance)?.colorScheme
     }
 
     @MainActor private func startIdleSession() {
@@ -302,7 +312,7 @@ struct StartView: View {
                 Spacer()
                 switch session.phase {
                 case .starting:
-                    ProgressView(L("Starting"))
+                    BootScreen()
                 case .importing(let progress):
                     ProgressView(value: progress) { Text(L("Importing firmware")) }.padding(.horizontal, 40)
                 case .installing(let label, let progress):
@@ -503,6 +513,7 @@ struct FirmwareControls: View {
 
 struct ScreenView: View {
     @EnvironmentObject private var session: GuestSession
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("guestNetwork") private var network = false
     @AppStorage("sound") private var sound = true
     /// The first lock screen says how to get past it, until it has been unlocked or Home pressed.
@@ -510,6 +521,14 @@ struct ScreenView: View {
     let title: String
     @Binding var showsSettings: Bool
     private let guestSize = CGSize(width: 320, height: 480)
+
+    /// The boot logo stays up until the first guest frame arrives. It then grows
+    /// and fades into that frame, as the original iOS 6 startup did.
+    private enum BootPresentation { case hidden, showing, revealing }
+    @State private var bootPresentation = BootPresentation.hidden
+    @State private var bootReveal: CGFloat = 0
+    @State private var bootGeneration = 0
+    private let bootRevealDuration: Double = 0.9
 
     var body: some View {
         VStack(spacing: 12) {
@@ -538,8 +557,10 @@ struct ScreenView: View {
                             touch(phase, finger: finger, at: location, scale: scale, time: time)
                         }
                         .accessibilityHidden(true)
-                    } else {
-                        ProgressView().tint(.white)
+                        .allowsHitTesting(bootPresentation == .hidden)
+                    }
+                    if bootPresentation != .hidden {
+                        BootScreen(reveal: bootReveal)
                     }
                 }
                 .frame(width: size.width, height: size.height)
@@ -566,8 +587,56 @@ struct ScreenView: View {
             .accessibilityLabel(Text(L("Home")))
             .padding(.bottom, 8)
         }
-        .background(Color(white: 0.08).ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background(chromeBackground.ignoresSafeArea())
+        .onAppear {
+            if session.showsGuest {
+                dismissBootScreen()
+            } else {
+                showBootScreen()
+            }
+        }
+        .onChange(of: session.showsGuest) { showing in
+            if showing {
+                revealBootScreen()
+            } else {
+                // Starting or restarting the guest: the spinner used to replace the frame.
+                showBootScreen()
+            }
+        }
+        .onDisappear { dismissBootScreen() }
+    }
+
+    /// The page around the guest screen. Black mode is charcoal, white mode is
+    /// the same soft white as an iOS 6 settings page.
+    private var chromeBackground: Color {
+        colorScheme == .dark ? Color(white: 0.08) : Color(white: 0.96)
+    }
+
+    private func showBootScreen() {
+        bootGeneration += 1
+        bootReveal = 0
+        bootPresentation = .showing
+    }
+
+    private func revealBootScreen() {
+        guard bootPresentation == .showing else { return }
+        bootPresentation = .revealing
+        bootGeneration += 1
+        let generation = bootGeneration
+        withAnimation(.easeInOut(duration: bootRevealDuration)) {
+            bootReveal = 1
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + bootRevealDuration) {
+            guard bootGeneration == generation else { return }
+            bootPresentation = .hidden
+            bootReveal = 0
+        }
+    }
+
+    private func dismissBootScreen() {
+        bootGeneration += 1
+        bootReveal = 0
+        bootPresentation = .hidden
     }
 
     @State private var touchStart: CGPoint?
@@ -678,27 +747,49 @@ private struct GuestSurface: UIViewRepresentable {
     }
 }
 
-/// The iPhone 4's Home button: a dark, slightly sunken disc with a rounded square on it.
+/// The iPhone 4's Home button, following the `home_bar` view from The OldOS
+/// Project: a 65-point glossy disc with a grey ring, a rounded-square glyph and
+/// a small shadow. Black mode keeps OldOS's black colours; white mode uses the
+/// same construction with white glass, like a white iPhone 4.
 struct HomeButtonFace: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.homeButtonPressed) private var isPressed
+
     var body: some View {
+        let light = colorScheme == .light
+        let base: Color = light ? .white : .black
         ZStack {
-            Circle().fill(LinearGradient(colors: [Color(white: 0.05), Color(white: 0.16)], startPoint: .top, endPoint: .bottom))
-            Circle().strokeBorder(LinearGradient(colors: [Color(white: 0.02), Color(white: 0.32)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
-            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                .strokeBorder(Color(white: 0.62), lineWidth: 1.6)
-                .frame(width: 17, height: 17)
+            Circle().fill(base).frame(width: 65, height: 65)
+                .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 1))
+            Circle()
+                .fill(LinearGradient(gradient: Gradient(colors: [base, base, base, Color.gray.opacity(0.35)]),
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 65, height: 65)
+                .scaleEffect(isPressed ? 0.90 : 0.93)
+                .shadow(color: Color.gray.opacity(isPressed ? 0.2 : 0.3), radius: 4, x: 0, y: 1)
+                .offset(y: isPressed ? 0.75 : 0)
+            RoundedRectangle(cornerRadius: 4).fill(base).frame(width: 20, height: 20)
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray.opacity(0.65), lineWidth: 1.75))
         }
-        .frame(width: 58, height: 58)
         .frame(width: 72, height: 72)
         .contentShape(Circle())
+        .animation(.easeOut(duration: 0.08), value: isPressed)
+    }
+}
+
+private struct HomeButtonPressedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var homeButtonPressed: Bool {
+        get { self[HomeButtonPressedKey.self] }
+        set { self[HomeButtonPressedKey.self] = newValue }
     }
 }
 
 struct HomeButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .brightness(configuration.isPressed ? 0.08 : 0)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+        configuration.label.environment(\.homeButtonPressed, configuration.isPressed)
     }
 }

@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage("bitmapAcceleration") private var bitmapAcceleration = true
     @AppStorage("uikitWindowServer") private var uikitWindowServer = true
     @AppStorage("safariAddress") private var safariAddress = "http://info.cern.ch/"
+    @AppStorage(AppearanceMode.storageKey) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(DiagnosticLog.enabledKey) private var diagnosticLog = false
     @State private var logMessage: String?
     @State private var transferMessage: String?
@@ -59,6 +60,17 @@ struct SettingsView: View {
                 Text(L("Starts again from the original lock screen."))
             }
             .disabled(unavailable)
+            Section {
+                Picker(L("Appearance"), selection: $appearance) {
+                    Text(L("Follow System")).tag(AppearanceMode.system.rawValue)
+                    Text(L("White Mode")).tag(AppearanceMode.light.rawValue)
+                    Text(L("Black Mode")).tag(AppearanceMode.dark.rawValue)
+                }
+            } header: {
+                Text(L("Appearance"))
+            } footer: {
+                Text(L("White mode shows the iOS 6 startup screen white with a black Apple logo and gives the Home button a white finish. Black mode shows a black startup screen with a white Apple logo. Follow System uses this device’s appearance."))
+            }
             Section {
                 Button(L("Settings")) { openShortcut("com.apple.Preferences", title: L("Settings"), network: network) }
                 Button(L("Safari")) {
