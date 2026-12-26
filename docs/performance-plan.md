@@ -204,3 +204,55 @@ iterations, plus an unconditional forward branch reaching its label in the same 
 Thumb programs run by the JIT with the reference interpreter, including nested branches whose
 targets were not decoded into the block. The changes affect all JIT-compiled guest code; there are
 no app-specific or Settings-specific cases.
+
+## Direct dispatch and fused branches
+
+The block interpreter used to call every decoded handler through a function pointer. The
+interpreter now stores a one-byte `Action` in each decoded instruction, and the
+run loop executes it through one switch. The decoded record fell from 40 to 28 bytes and an
+indirect call per interpreted instruction disappeared. Flag-setting immediate and register forms
+of `movs`, `adds` and `subs` also fuse with the conditional branch after them. Their dedicated
+handlers stay out of line so that the common loop does not grow. Plain register forms of `ands`,
+`eors`, `orrs`, `bics`, `mvns`, `tst` and `teq`, and moves shifted by an immediate or register, go
+through dedicated `Data` dispatch instead of the general data-processing path. They fuse with a
+following branch in the same way.
+
+On a Windows x86-64 host (Rust 1.101, release build, median of five processes, each the best of
+five runs), the CPU crate's synthetic loops changed as follows. These are interpreter microbenchmark
+results, not phone measurements:
+
+| Loop | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| `interpreter-speed`: loads, arithmetic, compare and branch | 568.4 M instructions/s | 613.7 M instructions/s | +8.0% |
+| `interpreter-speed-flags`: flag-setting register arithmetic and moves | 465.6 M instructions/s | 565.9 M instructions/s | +21.5% |
+| `interpreter-speed-logic`: flag-setting logic and immediate shifts | 311.4 M instructions/s | 378.8 M instructions/s | +21.6% |
+
+A same-runner A/B build of `drag-benchmark` on an Intel Mac with JIT off gave these second-round
+(warm) times, in host CPU time per guest frame:
+
+| Drag | Before | After | Time reduction |
+| --- | ---: | ---: | ---: |
+| Home | 18.14 ms | 17.97 ms | +0.9% |
+| Settings | 29.16 ms | 26.11 ms | +10.5% |
+
+Each run started from a fresh guest data volume; the first (cold) round was left out because
+the host's first run was clearly slower for both builds. The warm round ran the baseline first,
+so the Settings gain may include a small order effect. The A/B was on Intel macOS, not on an
+iPhone. In the Settings profile, `LoadWord` (12.8%), `Generic` (8.4%), `Data` (8.0%) and `MovReg`
+(7.9%) remain the largest individual actions; the action counts also show that the new
+flag-register handlers only run for about 0.4% of the Settings instructions.
+
+The CPU tests pass, including 999 generated Thumb programs comparing whole runs with single
+steps, and the crate checks for `aarch64-apple-ios` with and without the JIT feature. There is no
+iPhone measurement of this change yet.
+
+The next steps, in order:
+
+1. On the iPhone 13 Pro, first check whether the fps badge says `JIT`. The JIT remains several
+   times faster than the interpreter; Gnoix's built-in JIT and StikDebug's `universal.js` are the
+   two ways to get it on iOS. The interpreter results above only matter when JIT is unavailable.
+2. Use the profile build's action counts to pick the remaining `Dp` forms worth specializing, such
+   as register-shifted operands and the carry-taking arithmetic modes that still use `Data`.
+3. Recheck the on-device frame time before considering a second guest core or GPU compositing.
+   The guest still runs at 60 Hz; raising the host pacing above 60 Hz would not speed its
+   animations.
