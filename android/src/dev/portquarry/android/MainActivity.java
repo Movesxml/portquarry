@@ -433,8 +433,8 @@ public final class MainActivity extends Activity {
         addAction(panel, "Appearance · " + appearanceLabel(), null, view -> chooseAppearance(dialog));
         TextView appearanceDetails = text(13, MUTED, false);
         appearanceDetails.setText("Follow System uses this device's appearance. White mode shows a white boot "
-            + "screen with a black Apple logo and a light Home button; Black mode shows a black boot screen with "
-            + "a white Apple logo.");
+            + "screen with the PortQuarry logo and a light Home button; Black mode shows a black boot screen with "
+            + "the PortQuarry logo.");
         panel.addView(appearanceDetails, new LinearLayout.LayoutParams(-1, -2));
         if (!ready) {
             addAction(panel, "Download iOS 6.0", null, view -> {
@@ -1279,10 +1279,13 @@ public final class MainActivity extends Activity {
     }
 
     private java.util.List<File> importedApplications() {
-        File[] found = applicationsDirectory().listFiles(file ->
-            file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".ipa"));
         java.util.List<File> applications = new java.util.ArrayList<>();
-        if (found != null) applications.addAll(java.util.Arrays.asList(found));
+        // iOS imports may live directly under Documents or in Documents/Apps.
+        for (File directory : new File[] { documentsDirectory(), applicationsDirectory() }) {
+            File[] found = directory.listFiles(file -> file.isFile() && !file.isHidden()
+                && file.getName().toLowerCase(Locale.ROOT).endsWith(".ipa"));
+            if (found != null) applications.addAll(java.util.Arrays.asList(found));
+        }
         java.util.Collections.sort(applications);
         return applications;
     }
@@ -1795,7 +1798,11 @@ public final class MainActivity extends Activity {
     private void confirmRemoval(File application, Runnable removed) {
         File parent = application.getParentFile();
         try {
-            if (parent == null || !parent.getCanonicalFile().equals(applicationsDirectory().getCanonicalFile())) return;
+            if (parent == null || !application.isFile()
+                    || !application.getName().toLowerCase(Locale.ROOT).endsWith(".ipa")) return;
+            File directory = parent.getCanonicalFile();
+            if (!directory.equals(applicationsDirectory().getCanonicalFile())
+                    && !directory.equals(documentsDirectory().getCanonicalFile())) return;
         } catch (IOException error) {
             return;
         }

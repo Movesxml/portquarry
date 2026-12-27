@@ -20,20 +20,13 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// The iOS 6 boot screen: one glossy Apple logo on a plain background. White mode
-/// is a black logo on white; black mode is a white logo on black.
-///
+/// PortQuarry startup screen.
 /// `reveal` drives the boot-to-system transition. At 0 the boot screen is at rest;
 /// at 1 the logo has grown and faded away to show the guest's first frame.
 struct BootScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     var reveal: CGFloat = 0
 
-    /// OldOS's LaunchScreen puts the square apple_logo artwork in a 100-point
-    /// frame on a 414-point-wide iPhone 11 (100 / 414 = 24.15 % of the screen
-    /// width), centered on both axes. Scaling that ratio with the guest display
-    /// keeps the same proportion on every host screen. The artwork has
-    /// transparent margins; the visible logo takes about 68 % of its width.
     private let artworkWidth: CGFloat = 100.0 / 414.0
     private let verticalCenter: CGFloat = 0.5
     private let growth: CGFloat = 0.55
@@ -43,7 +36,7 @@ struct BootScreen: View {
             let dark = colorScheme == .dark
             ZStack {
                 (dark ? Color.black : Color.white)
-                Image(dark ? "BootAppleWhite" : "BootAppleBlack")
+                Image("Logo")
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(1, contentMode: .fit)

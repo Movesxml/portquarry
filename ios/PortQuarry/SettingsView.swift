@@ -69,7 +69,7 @@ struct SettingsView: View {
             } header: {
                 Text(L("Appearance"))
             } footer: {
-                Text(L("White mode shows the iOS 6 startup screen white with a black Apple logo and gives the Home button a white finish. Black mode shows a black startup screen with a white Apple logo. Follow System uses this device’s appearance."))
+                Text(L("White mode shows the iOS 6 startup screen white with the PortQuarry logo and gives the Home button a white finish. Black mode shows a black startup screen with the PortQuarry logo. Follow System uses this device’s appearance."))
             }
             Section {
                 Button(L("Settings")) { openShortcut("com.apple.Preferences", title: L("Settings"), network: network) }

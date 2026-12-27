@@ -1212,6 +1212,44 @@ mod tests {
     }
 
     #[test]
+    fn round_trip_preserves_both_ipa_locations_and_replaces_stale_data() -> io::Result<()> {
+        let phone = Fixture::new()?;
+        let tablet = Fixture::new()?;
+        fs::write(phone.documents.join("Game.ipa"), b"root archive")?;
+        fs::write(tablet.documents.join("Apps/Old.ipa"), b"obsolete")?;
+        phone.export()?;
+        import(&tablet.volume, &tablet.documents, &phone.output)?;
+        assert!(!tablet.documents.join("Apps/Old.ipa").exists());
+        assert_eq!(fs::read(tablet.documents.join("Game.ipa"))?, b"root archive");
+        assert_eq!(
+            fs::read(tablet.documents.join("Apps/Game.ipa"))?,
+            b"game archive"
+        );
+
+        let note = "mobile/Library/Notes/迁移记录.txt";
+        let save = "mobile/Applications/com.example.game/Documents/save";
+        fs::write(tablet.volume.join(note), b"new note")?;
+        fs::write(tablet.volume.join(save), b"new progress")?;
+        fs::write(tablet.documents.join("Apps/Second.IPA"), b"another game")?;
+        fs::write(phone.documents.join("local.txt"), b"keep")?;
+        tablet.export()?;
+        import(&phone.volume, &phone.documents, &tablet.output)?;
+        assert_eq!(fs::read(phone.volume.join(note))?, b"new note");
+        assert_eq!(fs::read(phone.volume.join(save))?, b"new progress");
+        assert_eq!(fs::read(phone.documents.join("local.txt"))?, b"keep");
+        assert_eq!(
+            fs::read(phone.documents.join("Apps/Second.IPA"))?,
+            b"another game"
+        );
+        assert_eq!(fs::read(phone.documents.join("Game.ipa"))?, b"root archive");
+        assert_eq!(
+            fs::read(phone.documents.join("Apps/Game.ipa"))?,
+            b"game archive"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn exports_and_imports_every_record_and_app() -> io::Result<()> {
         let fixture = Fixture::new()?;
         let summary = fixture.export()?;

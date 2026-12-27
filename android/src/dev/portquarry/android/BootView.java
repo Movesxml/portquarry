@@ -16,12 +16,7 @@ import android.view.animation.PathInterpolator;
 import java.io.IOException;
 import java.io.InputStream;
 
-/**
- * The host-side iOS 6 power-on screen: one skeuomorphic Apple logo on a plain
- * background. White mode is a black logo on white; black mode is a white logo
- * on black. When the guest's first frame arrives the logo grows and fades into
- * it, reproducing the original iOS 6 startup transition.
- */
+/** Fade the PortQuarry logo into the first guest frame. */
 final class BootView extends View {
     private static final long REVEAL_MS = 900;
     private static final float GROWTH = 0.55f;
@@ -35,16 +30,14 @@ final class BootView extends View {
     private final Paint backgroundPaint = new Paint();
     private final RectF bounds = new RectF();
     private final RectF artworkBounds = new RectF();
-    private final Bitmap whiteLogo;
-    private final Bitmap blackLogo;
+    private final Bitmap logo;
     private ValueAnimator reveal;
     private boolean dark = true;
     private float progress;
 
     BootView(Context context) {
         super(context);
-        whiteLogo = load(context, "boot_apple_white.png");
-        blackLogo = load(context, "boot_apple_black.png");
+        logo = load(context, "boot_logo.png");
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setVisibility(GONE);
     }
@@ -122,7 +115,6 @@ final class BootView extends View {
         backgroundPaint.setAlpha(Math.round(255f * visibility));
         canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
 
-        Bitmap logo = dark ? whiteLogo : blackLogo;
         if (logo == null || bounds.isEmpty()) return;
         float width = Math.min(bounds.width() * ARTWORK_WIDTH, 300f);
         float height = width * ARTWORK_ASPECT;
