@@ -1,5 +1,11 @@
 # Compatibility
 
+## PortQuarry 0.8.3
+
+Thanks to [@Movesxml](https://github.com/Movesxml) for the iOS translations, app list, icon improvements, Settings fix and interpreter and JIT work in [#133](https://github.com/atomsprout/portquarry/pull/133).
+
+**Settings → General → About.** A stale or incomplete photo format cache could cause a crash when opening About. PortQuarry now checks both the image specifications and the source timestamp before reusing the cache. It asks the guest's checkpoint service to rebuild invalid data.
+
 ## PortQuarry 0.8.2
 
 **Minecraft PE 0.7.2 ([#100](https://github.com/atomsprout/portquarry/issues/100)).** Moving the direction pad no longer starts a frame wait for the camera finger. Each finger keeps its own deadline until a frame appears or 33 ms elapse. This addresses a delay when walking and turning together. Slow pans can still stutter.

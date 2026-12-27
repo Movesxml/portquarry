@@ -1,16 +1,16 @@
 # TODO
 
-Updated 2026-12-21.
+Updated 2026-12-26.
 
 ## Release plan
 
 - [0.8.0](https://github.com/atomsprout/portquarry/milestone/2) adds [app files, offline resources, named backups and per-app preferences](docs/app-management.md). Keep firmware browsing read-only.
 - [0.8.1](https://github.com/atomsprout/portquarry/milestone/3) improves Sword & Sworcery startup, Minecraft camera performance and launch diagnostics.
 - [0.8.2](https://github.com/atomsprout/portquarry/milestone/4) separates Minecraft's per-finger frame waits and reduces repeated work in the ARM interpreter and OpenGL ES draw calls.
-- [0.8.3](https://github.com/atomsprout/portquarry/milestone/5) covers continuous Minecraft camera movement and missing visual effects.
-- [0.9.0](https://github.com/atomsprout/portquarry/milestone/6) tracks guest system capabilities and networking. LiveContainer testing is deferred. The standalone reporter confirmed the fix in [#92](https://github.com/atomsprout/portquarry/issues/92). [#81](https://github.com/atomsprout/portquarry/issues/81) remains open.
+- [0.8.3](https://github.com/atomsprout/portquarry/milestone/5) includes the localized iOS interface, app list, sharper icons, Settings cache repair and CPU improvements from [#133](https://github.com/atomsprout/portquarry/pull/133).
+- [0.9.0](https://github.com/atomsprout/portquarry/milestone/6) tracks whole-device transfers, Gnoix JIT, appearance, boot screen and Home button changes from #133 alongside guest system capabilities and networking. LiveContainer testing is deferred. The standalone reporter confirmed the fix in [#92](https://github.com/atomsprout/portquarry/issues/92). [#81](https://github.com/atomsprout/portquarry/issues/81) remains open.
 
-## Open compatibility reports after 0.8.2
+## Open compatibility reports after 0.8.3
 
 - Check slow single-finger pans (#100) separately from walking and turning. Continue comparing Rio 2.6.1 (#110) in the first level with the same JIT mode.
 - For timing and audio (#66, #67, #89), record the exact app build, launch route, JIT state and elapsed game time. Nonzero audio samples alone cannot establish that the music plays correctly.
