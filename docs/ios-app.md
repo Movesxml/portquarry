@@ -91,6 +91,12 @@ Library that is present in that folder. **Clear Data** empties both and keeps th
 Import and Clear ask for confirmation and restart Home if iOS 6 was running. Apps without a
 private container show **No data yet**. This includes older apps that still use the shared home.
 
+The **Move to Another Device** section in Settings has **Export All Records…** and **Import All
+Records…**. They move the complete iOS 6 data volume and every imported app in one `.pqbackup`
+file, without the firmware. Export produces a file for the share sheet (Files, AirDrop, and so
+on); import replaces all guest records and imported apps after validating the complete archive.
+See [managing apps and guest files](app-management.md#moving-all-records-to-another-device).
+
 ## Device tests
 
 ```sh
@@ -136,6 +142,18 @@ As on iOS, each imported app keeps its data in a container of its own, `/var/mob
 Some offline IPAs include a backup alongside `Payload/`. When creating a private container, PortQuarry restores `Container/Documents/` and `Container/Library/`, including saved games, app preferences and offline resources in `Library/Caches`. This can also include identifiers and other personal data from the original device. Temporary files under `Container/tmp/` and symbolic links are skipped. Global and PeoplePicker preferences stay linked to the guest device. Opening or updating an existing app never merges the backup into an existing or shared home. Removing and adding the app again restores the packaged backup **and discards current progress**.
 
 Rendering pauses while the host is in the background and resumes in the foreground. SpringBoard restarts when you quit and relaunch the host. [Device performance results](compatibility.md#portquarry-023-performance-retest)
+
+## Appearance and the boot screen
+
+Settings → Appearance offers **Follow System**, **White Mode** and **Black Mode**. White mode uses a light host background and shows the iOS 6 startup screen as a black, glossy Apple logo on white; black mode uses the dark host background and a white logo on black. The round Home button below the screen follows the same choice, with a dark finish in black mode and a white finish in white mode. The choice is kept across launches. On Android, changing the appearance rebuilds the phone in place without stopping the guest.
+
+While iOS 6 starts, both the iPhone and Android hosts show that boot screen instead of an activity spinner. As soon as the guest presents its first frame, the logo grows and fades away into the lock screen over 0.9 seconds, as the original iOS 6 startup transition does. The boot screen is drawn by the host and is not a guest animation.
+
+The logo uses OldOS's measured LaunchScreen proportions: its square artwork sits in a 100-point frame on a 414-point-wide screen (about 24% of the width) and is centered on both axes. This draws the visible Apple at about 65 × 80 points on an iPhone 11-sized screen, matching the OldOS screenshot, rather than filling a large part of the display.
+
+The glossy Apple artwork comes from [v15a1's OldOS boot-screen contribution](https://github.com/zzanehip/The-OldOS-Project/pull/2) to The OldOS Project, used under CC BY 4.0. Its black-on-white variant is a recolouring of the same artwork by `tools/make_boot_logo.py`. The source PNGs and attribution are in [tools/assets/oldos-boot-logo](../tools/assets/oldos-boot-logo/README.md) and [THIRD-PARTY-NOTICES](../THIRD-PARTY-NOTICES.txt).
+
+The Home button below the screen follows OldOS's `home_bar` SwiftUI view: a 65-point glass disc with a grey ring, a 20-point rounded-square glyph, a gradient and shadow, and a pressed-in scale. Black mode uses OldOS's colours; white mode uses the same construction with white glass. It also answers a press with Taptic Engine feedback, as OldOS's `home_bar` does: a heavy impact on touch-down and a medium impact on release. Both generators are prepared ahead of the press, and the release is softened to 65% intensity so the downstroke dominates like a physical Home button click.
 
 ## Camera
 
