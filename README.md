@@ -45,7 +45,7 @@ installed. Import and Clear ask for confirmation and restart Home if iOS 6 was r
 
 The public IPA and APK ship without Apple firmware. See the [firmware import guide](docs/ios-app.md#firmware-and-app-import) for archive formats.
 
-[Manage app files, offline resources, backups and per-game settings](docs/app-management.md)
+[Manage app files, offline resources, backups, per-game settings and moving all records to another device](docs/app-management.md)
 
 ## What works
 
@@ -63,7 +63,7 @@ Safari loaded `example.com` on both devices. Open **Safari** from the gear menu,
 
 ## Performance
 
-- **iOS and iPadOS** use the interpreter on a normal launch. Development-signed builds can use optional JIT through a debugger. On devices that need a JIT script, use **Enable JIT with StikDebug** in PortQuarry’s settings. **JIT** appears next to the frame rate once the visible guest executes compiled code. [iOS JIT setup](docs/interpreter.md#arm64-jit)
+- **iOS and iPadOS** use the interpreter on a normal launch. Development-signed builds can use optional JIT through a debugger. On devices that need a JIT script, use **Enable JIT with StikDebug** in PortQuarry’s settings. In the [Gnoix](https://github.com/oilycn/Gnoix) multitasking container, you can try the experimental built-in JIT option in the app details. **JIT** appears next to the frame rate once the visible guest executes compiled code. [iOS JIT setup](docs/interpreter.md#arm64-jit)
 - **Android** enables JIT by default in the arm64 APK. The interpreter handles the remaining instructions.
 
 On iPhone 14, *Fruit Ninja: Puss in Boots* averaged about 25 FPS with the interpreter and 60 FPS with JIT over matched 3.52-second gameplay samples. [JIT test conditions](docs/compatibility.md#iphone-14-jit-comparison)

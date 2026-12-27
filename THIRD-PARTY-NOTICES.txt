@@ -12,6 +12,12 @@ See https://openal-soft.org/ or android/build-openal.sh for the build options.
 The iOS 6 firmware is Apple software. It is not part of PortQuarry and is not
 distributed with it; the app downloads it from Apple on the user's device.
 
+The Home button's glossy disc, grey ring, rounded square, pressed state and
+heavy-then-medium haptic pairing are adapted from OldOS's SwiftUI home_bar view
+(https://github.com/zzanehip/The-OldOS-Project by Zane Kleinberg,
+Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/); the white-mode finish and release intensity are
+PortQuarry's light counterpart to it.
+
 ==============================================================================
 texture2ddecoder 0.1.2
 ==============================================================================

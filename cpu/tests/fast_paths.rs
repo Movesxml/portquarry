@@ -98,7 +98,11 @@ fn program(random: &mut Random) -> Vec<u16> {
         .collect();
     for (index, target, kind) in branches {
         let target = target.max(index + 1);
-        let distance = offsets[target] - (offsets[index] + 4);
+        // The next halfword is behind Thumb's PC+4. Fall through for that target.
+        let Some(distance) = offsets[target].checked_sub(offsets[index] + 4) else {
+            layout[index][0] = 0xbf00; // nop
+            continue;
+        };
         layout[index][0] = match kind {
             // cbz or cbnz on a low register, up to 126 bytes ahead.
             0 if distance <= 126 => {
@@ -143,7 +147,7 @@ fn outcome(cpu: &mut Cpu) -> (Vec<u32>, [bool; 4], u8, Vec<u8>) {
 fn whole_runs_match_single_steps() {
     let mut faults = 0;
     for seed in 1..1000u64 {
-        let mut random = Random(seed * 0x9e37_79b9_7f4a_7c15);
+        let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let code = program(&mut random);
         let mut whole = machine(&code, seed);
         // Loads through a register offset can leave the data; both must stop at the same fault.

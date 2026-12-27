@@ -38,7 +38,7 @@ iOS 版应用界面提供英文和简体中文，跟随系统语言或 iOS 设�
 
 公开发布的 IPA 和 APK 不含 Apple 固件。归档格式见[固件导入指南](docs/ios-app.md#firmware-and-app-import)。
 
-[管理应用文件、离线资源、备份和单个游戏的设置](docs/app-management.md)
+[管理应用文件、离线资源、备份、单个游戏的设置，以及整机迁移全部记录](docs/app-management.md)
 
 ## 现在能做什么
 
@@ -56,7 +56,7 @@ iPhone 14 和 Pixel 6 已实测 11 款游戏，均进入实玩。在 iPhone 14 �
 
 ## 性能实测
 
-- **iOS 和 iPadOS** 普通启动时使用解释器。开发签名版本可通过调试器启用 JIT。设备需要 JIT 脚本时，请先打开 PortQuarry，再在右上角齿轮菜单中点 **Enable JIT with StikDebug**。当前画面对应的来宾实际执行编译后的代码后，帧率旁才会显示 **JIT**。[iOS JIT 设置说明](docs/interpreter.md#arm64-jit)
+- **iOS 和 iPadOS** 普通启动时使用解释器。开发签名版本可通过调试器启用 JIT。设备需要 JIT 脚本时，请先打开 PortQuarry，再在右上角齿轮菜单中点 **Enable JIT with StikDebug**。在 [Gnoix](https://github.com/oilycn/Gnoix) 多任务容器中，可在应用详情中试用内置 JIT。当前画面对应的来宾实际执行编译后的代码后，帧率旁才会显示 **JIT**。[iOS JIT 设置说明](docs/interpreter.md#arm64-jit)
 - **Android** 的 arm64 安装包默认启用 JIT。解释器负责执行 JIT 未编译的指令。
 
 在 iPhone 14 上，《水果忍者：穿靴子的猫》的一次 3.52 秒脚本实玩对照中，解释器平均约 25 FPS，启用 JIT 后约 60 FPS。[JIT 对照测试条件](docs/compatibility.md#iphone-14-jit-comparison)

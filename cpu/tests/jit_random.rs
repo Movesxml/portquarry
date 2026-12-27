@@ -132,7 +132,7 @@ fn bounded_run(cpu: &mut Cpu, seed: u64) -> Stop {
 #[test]
 fn random_forward_branch_programs_match_the_interpreter() {
     for seed in 1..201u64 {
-        let code = program(seed * 0x9e37_79b9_7f4a_7c15);
+        let code = program(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let (st, data) = initial_state(seed);
         let mut reference = machine(&code, st, &data);
         let stop = reference.run(u64::MAX, u32::MAX);
