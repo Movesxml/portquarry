@@ -74,13 +74,11 @@ jobs:
           ipa="build/dist/PortQuarry-${VERSION}-iOS-arm64-unsigned.ipa"
           notes="$RUNNER_TEMP/release-notes.md"
           cat > "$notes" <<'NOTES'
-          PortQuarry 0.9.8 gives the startup icon the rounded app-icon shape on both the iPhone and Android hosts.
+          PortQuarry 0.9.9 makes Add App the first item on the Your apps screen.
 
-          - The merged upstream 0.9.0 code uses the full-bleed PortQuarry app icon during startup. Because the artwork is square to fit Apple's own AppIcon mask, the boot screen showed it as a square. The boot screen now applies a continuous rounded-rectangle mask using the same 19/84 corner ratio as the welcome-page app icon.
-          - The mask scales and fades with the existing startup animation. Android applies the same corner ratio in its boot view. The source logo and AppIcon assets stay full-bleed and square for the launchers.
-          - This fork build is based on upstream 0.9.0 and continues the fork's own package version sequence. It is a packaging/release revision; the icon change will be submitted upstream separately without these version fields.
-
-          The attached IPA is unsigned and built for arm64 devices. Sign it with your own certificate or sideloading tool before installing. The SHA-256 checksum is attached separately.
+          - Settings → Your apps now shows Add App… above the installed app list instead of below it. The import progress and error messages stay with the add control at the top.
+          - Installed apps and their existing swipe actions are unchanged. The explanatory footer remains under the list.
+          - This fork build is based on upstream 0.9.0 and continues the fork's own package version sequence.
 
           The attached IPA is unsigned and built for arm64 devices. Sign it with your own certificate or sideloading tool before installing. The SHA-256 checksum is attached separately.
 
@@ -90,7 +88,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "PortQuarry ${VERSION}: Rounded boot icon" \
+              --title "PortQuarry ${VERSION}: Add App at the top of Your apps" \
               --notes-file "$notes" \
               --latest
           fi
